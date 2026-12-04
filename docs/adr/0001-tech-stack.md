@@ -71,3 +71,13 @@ Phase 1에서 정할 언어·DB·인프라를 먼저 고정한다. 기준은 두
 - **확인하지 못한 것**: 조사한 회사들의 실제 DB 종류. 공고에 거의 나오지 않는다.
 - **재검토 조건**: Spring Boot 4.x와 Kotlin·필요 라이브러리(PostGIS 타입 매핑 등) 사이에 호환 문제가 생기면 Spring Boot 3.x로 내린다. P1 측정에서 MySQL Spatial이 PostGIS와 차이가 없으면 그 결과를 ADR에 추가한다.
 - **남은 Phase 1 결정**: 모놀리식 vs 모듈 분리 (아키텍처 뼈대). 별도 ADR로 정한다.
+
+## 딥다이브
+
+TBD — Phase 1에서 작성한다. DIVE 없이 이 ADR을 닫지 않는다. 후보:
+
+- PostGIS geography 타입과 GiST 인덱스 원리 (MySQL Spatial R-tree와 비교)
+- Kotlin 코루틴과 JDK 가상 스레드 (시뮬레이터 동시성 모델)
+- Kafka 파티션과 순서 보장 (기기별 위치 순서)
+
+
