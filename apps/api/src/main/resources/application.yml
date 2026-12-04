@@ -2,5 +2,5 @@ spring:
   application:
     name: whik-api
   jpa:
-    # 트랜잭션 밖(뷰 렌더링·직렬화)에서 지연 로딩하지 않는다. 트랜잭션 경계는 core의 응용 서비스가 정한다.
+    # 트랜잭션 밖(뷰 렌더링·직렬화)에서 지연 로딩하지 않는다. 트랜잭션 경계는 application 계층의 서비스가 정한다.
     open-in-view: false

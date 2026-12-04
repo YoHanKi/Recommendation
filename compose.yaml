@@ -1,25 +1,11 @@
 # 로컬 개발 인프라. apps/api를 bootRun하면 Spring Boot가 자동으로 띄운다.
-# Kafka는 무거워서 profile로 분리: docker compose --profile kafka up -d
+# 처음에는 PostgreSQL만 쓴다. 다른 저장소(Redis 등)는 문제가 확인되고 비교를 거쳐 도입할 때 추가한다.
 services:
   postgres:
-    image: postgis/postgis:18-3.7
+    image: postgres:18
     environment:
       POSTGRES_DB: whik
       POSTGRES_USER: whik
       POSTGRES_PASSWORD: whik
     ports:
       - "5432:5432"
-    labels:
-      # 이미지 이름이 postgres가 아니어서 Spring Boot에 PostgreSQL임을 알려준다
-      org.springframework.boot.service-connection: postgres
-
-  redis:
-    image: redis:8.12-alpine
-    ports:
-      - "6379:6379"
-
-  kafka:
-    image: apache/kafka:4.4.0
-    profiles: [kafka]
-    ports:
-      - "9092:9092"
