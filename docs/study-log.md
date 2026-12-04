@@ -36,6 +36,12 @@
   - 증상: `Could not find org.springframework.boot:spring-boot-docker-compose:.` (버전이 빈 문자열)
   - 원인: `developmentOnly` 구성은 `implementation`을 상속하지 않아서, convention 플러그인이 `implementation`에 건 Spring Boot BOM이 적용되지 않음
   - 해결: `developmentOnly(platform(libs.spring.boot.dependencies))` 추가
+- 2026-12-04 쿼리 방식(QueryDSL 등)은 지금 정하지 않는다. 동적 쿼리가 처음 필요해지는 시점에 비교 실험으로 정한다. 그때를 위해 합의한 것:
+  - 후보: QueryDSL(OpenFeign 포크), MyBatis, Kotlin JDSL, Spring Data JPA 기본(기준선)
+  - 비교용 API 후보: 관리자 기기 검색 (선택 필터 + bbox + 정렬·페이징)
+  - 비교 항목: 내부 동작·생성 SQL, 성능, 유지보수성, 생태계, 디버깅성, 결과 동등성 + 실행 계획, 메모리 할당·기동 시간, 페이징·정렬 처리
+  - Device 설계 방향: Long 시퀀스 PK + 시리얼 unique 컬럼. 좌표는 엔티티에 lat·lng만 두고, 공간 인덱스는 생성 컬럼 대신 `GiST(ST_SetSRID(ST_MakePoint(lng, lat), 4326))` 식 인덱스. 이유: JPQL 계열은 엔티티에 매핑되지 않은 생성 컬럼을 참조할 수 없어서 생성 컬럼을 쓰면 그 후보들만 인덱스를 못 탄다
+  - 공고 빈도 조사 결과(전체 통계 없음, 표본): JPA 8/8, MyBatis 5/8, QueryDSL 4/8, Kotlin JDSL은 공고에서 이름을 찾지 못함
 - 2026-12-04 Testcontainers(PostGIS 18-3.7, Redis 8.12) 컨텍스트 테스트 통과. Docker가 꺼져 있으면 실패가 아니라 skip되므로 리포트에서 skipped 수를 확인할 것
 
 ### 설계 리뷰 질문 ✋
