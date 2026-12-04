@@ -40,16 +40,22 @@
   - 후보: QueryDSL(OpenFeign 포크), MyBatis, Kotlin JDSL, Spring Data JPA 기본(기준선)
   - 비교용 API 후보: 관리자 기기 검색 (선택 필터 + bbox + 정렬·페이징)
   - 비교 항목: 내부 동작·생성 SQL, 성능, 유지보수성, 생태계, 디버깅성, 결과 동등성 + 실행 계획, 메모리 할당·기동 시간, 페이징·정렬 처리
-  - Device 설계 방향: Long 시퀀스 PK + 시리얼 unique 컬럼. 좌표는 엔티티에 lat·lng만 두고, 공간 인덱스는 생성 컬럼 대신 `GiST(ST_SetSRID(ST_MakePoint(lng, lat), 4326))` 식 인덱스. 이유: JPQL 계열은 엔티티에 매핑되지 않은 생성 컬럼을 참조할 수 없어서 생성 컬럼을 쓰면 그 후보들만 인덱스를 못 탄다
+  - Device 설계 방향: Long 시퀀스 PK + 시리얼 unique 컬럼. 좌표는 lat·lng 컬럼. (당시엔 PostGIS 식 인덱스를 전제했으나, 아래 방향 전환으로 PostGIS 없이 `(latitude, longitude)` B-tree로 시작한다)
   - 공고 빈도 조사 결과(전체 통계 없음, 표본): JPA 8/8, MyBatis 5/8, QueryDSL 4/8, Kotlin JDSL은 공고에서 이름을 찾지 못함
-- 2026-12-04 Testcontainers(PostGIS 18-3.7, Redis 8.12) 컨텍스트 테스트 통과. Docker가 꺼져 있으면 실패가 아니라 skip되므로 리포트에서 skipped 수를 확인할 것
+- 2026-12-04 Testcontainers(PostGIS 18-3.7, Redis 8.12) 컨텍스트 테스트 통과 (이후 방향 전환으로 PostgreSQL 18만 사용). Docker가 꺼져 있으면 실패가 아니라 skip되므로 리포트에서 skipped 수를 확인할 것
+- 2026-12-04 뼈대 리뷰 묶음 1(빌드 설정): `testImplementation(platform(BOM))` 중복 제거, `-Xjsr305=strict` 주석을 실제 적용 범위로 정정. 중복 제거 후 테스트 태스크가 UP-TO-DATE로 나와 클래스패스가 같음을 확인
+- 2026-12-04 **방향 전환**: "정말 작은 프로젝트라고 생각하고, DB로 기능 구현 먼저 → 데이터를 넣고 테스트하며 문제를 만나면 기술 도입 → 테스트 후 선택"
+  - ADR-0001 개정: PostGIS·Redis·Kafka를 채택에서 빼고 "문제가 확인되면 비교할 후보"로. compose·테스트에서 PostGIS·Redis·Kafka 제거, `postgres:18`만 사용
+  - ADR-0002 개정: 레이어별 모듈 4개(A) → 앱 모듈 하나 + 레이어 패키지(D). `core`·`infrastructure` 모듈 삭제(소스 없었음). 패키지는 `com.whik.{presentation, application, domain, infrastructure}.<도메인>` + 공통·설정은 `support`
+  - 코드 규칙을 [코드 가이드](CODE_GUIDE.md)로 명시: 규칙은 예외 없이, 모호한 경우는 가이드 2장 기준
+  - 로드맵 재구성: Phase 2 기능 MVP(DB만) → Phase 3 데이터 투입 → Phase 4~ 실제로 만난 문제마다 개선. MVP 클래스 다이어그램은 [기능 MVP 설계](03-mvp-design.md) (리뷰 대기)
 
 ### 설계 리뷰 질문 ✋
 
-1. apps/api가 infrastructure를 `runtimeOnly`로 의존한다. 이 설정이 막는 것과 막지 못하는 것은 각각 무엇인가?
-2. core의 `implementation("jakarta.persistence:jakarta.persistence-api")`를 `api(...)`로 바꾸면 무엇이 달라지는가?
-3. kotlin-spring 플러그인을 빼면 `@Transactional` 서비스는 어떻게 되는가? 왜 예외가 나지 않을 수 있는가?
-4. 엔티티를 core에 두고 JPA 어노테이션을 허용하면서 포기한 것은 무엇인가? 이게 문제가 되는 시점은 언제인가?
+1. kotlin-spring 플러그인을 빼면 `@Transactional` 서비스는 어떻게 되는가? 왜 예외가 나지 않을 수 있는가?
+2. 엔티티에 JPA 어노테이션을 붙여 도메인 모델로 바로 쓰면 포기하는 것은 무엇인가? 이게 문제가 되는 시점은 언제인가?
+3. 코드 가이드는 application 서비스가 엔티티 대신 `XxxResult`를 반환하게 한다. `open-in-view: false`와 이 규칙은 어떤 관계인가? 규칙을 어기면 어떤 예외가 언제 나는가?
+4. 모듈 경계(컴파일러) 대신 패키지 규칙(리뷰)으로 레이어를 지키기로 했다. 어떤 일이 반복되면 다시 모듈을 나누거나 ArchUnit을 도입해야 하는가?
 5. 텔레메트리 수집을 별도 앱으로 떼야 한다는 판단은 어떤 측정 결과가 나오면 내릴 수 있는가?
 
 ### 내 답

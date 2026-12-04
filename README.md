@@ -96,7 +96,7 @@
 
 ## 3. 시스템 구성
 
-기본 기술 스택은 [ADR-0001](docs/adr/0001-tech-stack.md)에서 정했다 (Kotlin + Spring Boot, PostgreSQL + PostGIS, Redis, Kafka, Python). 각 문제에서 이 도구들을 어떻게 쓸지는 문제별 비교 검토를 거쳐 [ADR](docs/adr/)로 결정한다. 아래는 **역할 기준**의 구성이다.
+기본 기술 스택은 [ADR-0001](docs/adr/0001-tech-stack.md)에서 정했다 (Kotlin + Spring Boot, PostgreSQL, Python). 처음에는 DB만으로 기능을 만들고, 데이터를 넣어 문제가 확인되면 PostGIS·Redis·메시지 큐 등을 비교해 [ADR](docs/adr/)로 도입을 결정한다. 아래는 **역할 기준**의 구성이다.
 
 ```mermaid
 flowchart LR
@@ -226,16 +226,18 @@ flowchart LR
 
 ## 7. 로드맵과 현재 상태
 
+작게 시작해서 문제를 만나면 개선한다. 기능을 먼저 DB만으로 만들고, 데이터를 넣어 실제로 만난 문제마다 개선 단계를 추가한다.
+
 | 단계 | 내용 | 상태 |
 |---|---|---|
 | Phase 0 | 도메인 분석·문제 정의·서비스 기획 | 🟡 진행 중 |
-| Phase 1 | 아키텍처 뼈대, 기술 스택 결정 | 🟡 진행 중 |
-| Phase 2 | 기기 시뮬레이터 | ⬜ |
-| Phase 3 ~ 8 | 서비스 핵심 과제 (P1 ~ P6) | ⬜ |
-| Phase 9 | 통합 부하 테스트·관측성 | ⬜ |
+| Phase 1 | 기술 스택, 코드 구조, 빌드 뼈대 | 🟡 진행 중 |
+| Phase 2 | 기능 MVP (DB만): 기기·주변 조회·대여·반납·위치 보고·요금 | ⬜ |
+| Phase 3 | 데이터 투입: 기기 시뮬레이터, 대량 데이터, 첫 측정 | ⬜ |
+| Phase 4 ~ | 실제로 만난 문제마다 개선 (후보 비교 → 도입) | ⬜ 발견 시 추가 |
 | Phase 10 ~ 14 | 인텔리전스 (P7 ~ P9), 운영 연계 | ⬜ |
 
-단계별 상세 계획은 [로드맵](docs/00-roadmap.md)을 참고한다.
+단계별 상세 계획과 예상하는 문제 목록은 [로드맵](docs/00-roadmap.md)을 참고한다.
 
 ---
 
@@ -248,6 +250,8 @@ flowchart LR
 | [문제 정의서 (서비스)](docs/01-problem-definition.md) | 개발 | 도메인 모델, 규모 추정, P1 ~ P6 |
 | [문제 정의서 (인텔리전스)](docs/02-part2-problem-definition.md) | 개발 | 데이터, P7 ~ P9 |
 | [ADR](docs/adr/) | 개발 | 기술 결정 기록 |
+| [기능 MVP 설계](docs/03-mvp-design.md) | 개발 | MVP 범위, API, 클래스 다이어그램 |
+| [코드 가이드](docs/CODE_GUIDE.md) | 개발 | 레이어 규칙, 이름 규칙, 모호할 때의 판단 기준 |
 | [설계 리뷰 기록](docs/study-log.md) | 개발 | 단계별 리뷰 질문과 답변, 진행 로그 |
 | 측정 기록 (`docs/experiments/`) | 개발 | 비교 실험의 설정·환경·결과 수치 |
 | 기술 딥다이브 (`docs/deep-dive/`) | 개발 | 결정에 쓰인 기술의 원리·설정·함정 |
@@ -258,18 +262,18 @@ flowchart LR
 
 ## 9. 저장소 구조
 
-서버 코드는 레이어별 Gradle 모듈 4개로 나누고, 도메인은 패키지로 나눈다 ([ADR-0002](docs/adr/0002-module-structure.md)).
+서버는 모듈 하나에 레이어드 구조로 두고, 레이어를 최상위 패키지로, 도메인을 그 아래 패키지로 나눈다 ([ADR-0002](docs/adr/0002-module-structure.md), [코드 가이드](docs/CODE_GUIDE.md)).
 
 ```
 .
 ├── apps/
-│   ├── api/              # 표현 계층: Controller, 요청·응답 DTO, Spring Boot 진입점 (com.whik)
+│   ├── api/              # 서버 (Spring Boot)
+│   │                     #   com.whik.presentation / application / domain / infrastructure .<도메인>
+│   │                     #   com.whik.support (설정, 공통 예외, 전역 예외 처리)
 │   └── simulator/        # 가상 기기 (Spring 없는 Kotlin 앱)
-├── core/                 # 응용 + 도메인 계층: com.whik.<도메인>.application / .domain
-├── infrastructure/       # 인프라 계층: JPA·PostGIS, Redis, Kafka, Mock PG 구현
 ├── build-logic/          # Gradle 공통 설정 (convention 플러그인)
 ├── gradle/               # 버전 카탈로그, wrapper
-├── compose.yaml          # 로컬 PostgreSQL(PostGIS)·Redis·Kafka
+├── compose.yaml          # 로컬 PostgreSQL
 ├── docs/
 │   ├── service/          # 서비스 기획 (비개발 문서)
 │   ├── adr/              # 기술 결정 기록
@@ -279,20 +283,21 @@ flowchart LR
 │   ├── 00-roadmap.md
 │   ├── 01-problem-definition.md
 │   ├── 02-part2-problem-definition.md
+│   ├── 03-mvp-design.md  # 기능 MVP 설계 (클래스 다이어그램)
+│   ├── CODE_GUIDE.md     # 코드 규칙과 모호할 때의 판단 기준
 │   ├── study-log.md
 │   ├── RECORDING_GUIDE.md
 │   └── BLOG_STYLE.md
 ├── blog/                 # Phase별 블로그 초안
 ├── intelligence/         # (예정) Python: 데이터 파이프라인, 수요 예측, 재배치 최적화
-└── loadtest/             # (예정) 부하·동시성 테스트 시나리오 (k6)
+└── loadtest/             # (예정) 부하·동시성 테스트 시나리오
 ```
 
-의존 방향은 `apps/api → core ← infrastructure`다. apps/api는 infrastructure를 `runtimeOnly`로만 의존해서, 컨트롤러가 리포지토리 구현을 직접 import하면 컴파일이 실패한다.
+의존 방향은 `presentation → application → domain ← infrastructure`이고, 모든 레이어가 `support`를 쓸 수 있다. 규칙은 코드 가이드에 있다.
 
 ```bash
 ./gradlew build                  # 전체 빌드 + 테스트 (Docker가 켜져 있어야 Testcontainers 테스트가 실행됨)
-./gradlew :apps:api:bootRun      # compose.yaml의 PostgreSQL·Redis를 자동으로 띄우고 API 실행
-docker compose --profile kafka up -d   # Kafka까지 띄울 때
+./gradlew :apps:api:bootRun      # compose.yaml의 PostgreSQL을 자동으로 띄우고 API 실행
 ```
 
 ---

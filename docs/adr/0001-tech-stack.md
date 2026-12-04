@@ -1,6 +1,6 @@
 # ADR-0001: 기술 스택
 
-- 상태: 채택
+- 상태: 채택 (2026-12-04 개정, 아래 변경 이력 참고)
 - 날짜: 2026-12-04
 - 관련 문제: 전체 (P1 ~ P9)
 
@@ -47,37 +47,45 @@ Phase 1에서 정할 언어·DB·인프라를 먼저 고정한다. 기준은 두
 
 | 영역 | 선택 |
 |---|---|
-| 서버 (서비스 API, 텔레메트리 수집, 지오펜스, 운영 작업) | **Kotlin 2.x + Spring Boot 4.x (JDK 25)**, Gradle Kotlin DSL, Spring Data JPA |
-| 기기 시뮬레이터 | **Kotlin** (같은 빌드·도메인 타입 공유) |
-| 거래·이력 DB | **PostgreSQL + PostGIS** |
-| 현재 상태·락·캐시 | **Redis** |
-| 메시지 큐 | **Kafka (KRaft 모드)** — 로컬 인프라에 포함하되, 텔레메트리 경로에 넣을지는 Phase 5 비교로 정한다 |
+| 서버 (서비스 API, 위치 수신) | **Kotlin 2.x + Spring Boot 4.x (JDK 25)**, Gradle Kotlin DSL, Spring Data JPA |
+| 기기 시뮬레이터 | **Kotlin** (같은 빌드 공유) |
+| DB | **PostgreSQL** (공간 확장 없이 시작) |
 | 인텔리전스 | **Python** (uv, pandas, LightGBM, OR-Tools, h3) |
-| 로컬 인프라 | Docker Compose (profile로 필요한 것만 띄움) |
-| 테스트 | JUnit 5, Testcontainers (실제 PostgreSQL·Redis·Kafka로 테스트) |
-| 부하 테스트·관측성 | k6, Prometheus + Grafana |
+| 로컬 인프라 | Docker Compose |
+| 테스트 | JUnit 5, Testcontainers (실제 PostgreSQL로 테스트) |
+
+**처음부터 넣지 않고, 문제가 확인되면 비교할 후보로 남긴 것**
+
+| 후보 | 비교하게 될 상황 (예상) |
+|---|---|
+| PostGIS (GiST, `ST_DWithin`) | 위도·경도 B-tree 주변 조회가 데이터가 늘며 느려지거나 부정확해질 때 |
+| Redis (GEO, 조건 갱신, 분산 락) | 현재 위치 갱신이 DB를 지치게 하거나, 동시 대여에서 DB 락만으로 부족할 때 |
+| Kafka 등 메시지 큐 | 위치 보고를 받자마자 저장하는 방식이 폭주를 못 견딜 때 |
+| k6, Prometheus + Grafana | 측정이 필요해질 때 (도구 선택이라 ADR 없이 관례를 따른다) |
 
 결정적인 이유:
 
 1. **Kotlin + Spring**: 공유 PM 회사 공고에서 가장 일관되게 나온다. Java/Spring 경험이 그대로 이어지고, 차이는 언어 문법 정도다. Kotlin을 못 쓸 이유(필요한 라이브러리 미지원 등)가 생기면 Java로 내린다.
-2. **PostgreSQL + PostGIS**: 이 프로젝트의 차별점은 공간 문제(P1 주변 조회, P4 지오펜싱, P8 공간 단위)다. MySQL을 고르면 "DB 공간 인덱스" 후보가 처음부터 약한 상태로 Redis GEO·격자 키와 비교된다. 국내 현업에서 흔한 MySQL은 **P1 벤치마크에 MySQL Spatial을 비교 후보로 넣어** 경험과 근거를 함께 남긴다.
-3. **Redis + Kafka**: 조사한 회사의 실시간 위치 처리 사례와 같은 조합이다. 다만 "처음부터 Kafka"가 아니라, P3에서 직접 INSERT → 배치 → Redis → Kafka 순으로 병목을 직접 확인하고 넣는다. 쏘카·Lime이 겪은 순서를 재현하는 것이 학습 목표다.
+2. **PostgreSQL**: 공간 문제(주변 조회, 지오펜싱)가 이 프로젝트의 차별점이라, 문제가 확인됐을 때 PostGIS를 같은 DB 안에서 바로 후보로 비교할 수 있는 PostgreSQL로 시작한다. MySQL을 고르면 "DB 공간 인덱스" 후보가 처음부터 약한 상태로 비교된다. 국내 현업에서 흔한 MySQL Spatial은 공간 인덱스를 비교하게 되면 후보로 넣는다.
+3. **Redis·Kafka는 미리 넣지 않는다**: 조사한 회사들도 "처음엔 RDB에 바로 넣다가 문제가 생겨 바꿨다"는 순서를 밟았다 (쏘카, Lime). 이 프로젝트도 DB만으로 기능을 만들고, 데이터를 넣어 실제로 병목을 확인한 뒤 후보를 비교해 도입한다.
 
 ## 결과와 감수한 점
 
-- **포기한 것**: 국내에서 더 흔한 MySQL을 주 DB로 쓰는 경험. P1 비교 실험으로 일부 보완한다.
-- **비용**: Kotlin 학습. 서버(Kotlin)와 인텔리전스(Python)로 언어가 둘이다. 둘 사이는 DB 테이블·배치 결과로만 연결해(Phase 14) 결합을 줄인다.
-- **로컬 자원**: Kafka·PostgreSQL·Redis·관측성 스택을 동시에 띄우면 무겁다. Compose profile로 필요한 것만 띄운다.
+- **포기한 것**: 국내에서 더 흔한 MySQL을 주 DB로 쓰는 경험. 공간 인덱스 비교에서 일부 보완한다.
+- **비용**: Kotlin 학습. 서버(Kotlin)와 인텔리전스(Python)로 언어가 둘이다. 둘 사이는 DB 테이블·배치 결과로만 연결해 결합을 줄인다.
 - **확인하지 못한 것**: 조사한 회사들의 실제 DB 종류. 공고에 거의 나오지 않는다.
-- **재검토 조건**: Spring Boot 4.x와 Kotlin·필요 라이브러리(PostGIS 타입 매핑 등) 사이에 호환 문제가 생기면 Spring Boot 3.x로 내린다. P1 측정에서 MySQL Spatial이 PostGIS와 차이가 없으면 그 결과를 ADR에 추가한다.
-- **남은 Phase 1 결정**: 모놀리식 vs 모듈 분리 (아키텍처 뼈대). 별도 ADR로 정한다.
+- **재검토 조건**: Spring Boot 4.x와 Kotlin·필요 라이브러리 사이에 호환 문제가 생기면 Spring Boot 3.x로 내린다.
 
 ## 딥다이브
 
-TBD — Phase 1에서 작성한다. DIVE 없이 이 ADR을 닫지 않는다. 후보:
+TBD — Phase 1에서 작성한다. DIVE 없이 이 ADR을 닫지 않는다. 지금 채택한 것 기준 후보:
 
-- PostGIS geography 타입과 GiST 인덱스 원리 (MySQL Spatial R-tree와 비교)
-- Kotlin 코루틴과 JDK 가상 스레드 (시뮬레이터 동시성 모델)
-- Kafka 파티션과 순서 보장 (기기별 위치 순서)
+- Spring Data JPA와 Hibernate가 Kotlin 엔티티를 다루는 방식 (프록시, 영속성 컨텍스트, 쓰기 지연)
+- PostgreSQL B-tree 인덱스와 다중 컬럼 범위 조건 (위도·경도 주변 조회가 인덱스를 어떻게 타는지)
 
+## 변경 이력
 
+| 날짜 | 변경 | 이유 |
+|---|---|---|
+| 2026-12-04 | 최초 결정: PostgreSQL + PostGIS, Redis, Kafka(KRaft)까지 채택 | 조사한 회사들의 실시간 위치 처리 조합에 맞춤 |
+| 2026-12-04 | PostGIS·Redis·Kafka를 채택에서 빼고 "문제가 확인되면 비교할 후보"로 변경 | 진행 방식을 "작게 시작해 기능을 먼저 만들고, 데이터를 넣어 문제를 만나면 개선"으로 바꿨다. 문제를 겪기 전에 넣으면 도입 전후를 비교할 수 없다 |

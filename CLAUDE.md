@@ -6,12 +6,13 @@
 
 - 사용자가 현재 단계를 "이해했다"고 명시하기 전에는 다음 단계의 구현을 진행하지 않는다.
 - **코드를 쓰기 전에 묻는다.** 무엇을 어떤 방향으로 구현할지(설계 세부, 라이브러리, 파일 구성)를 먼저 보여주고, 사용자가 승인한 뒤에 쓴다. 큰 결정만 묻고 세부 구현을 한 번에 진행하지 않는다.
-- 각 단계는 다음 순서를 따른다: 문제 정의 → 후보 해결책 2개 이상과 장단점(DB, Redis, 메시지 큐 등) → 설계 리뷰 질문 → 사용자 확인 → 구현 → 측정 → ADR/회고 기록 → 블로그 초안.
+- **작게 시작해서 문제를 만나면 개선한다.** 기능은 먼저 DB(PostgreSQL + Spring Data JPA)만으로 구현한다. 데이터를 넣고 테스트하다가 실제로 문제를 만나면, 그때 후보 기술을 비교해서 도입한다. 문제가 확인되기 전에 Redis·메시지 큐·공간 확장 같은 기술을 미리 넣지 않는다.
+- 각 단계는 다음 순서를 따른다: 문제 정의 → 후보 해결책 2개 이상과 장단점 → 설계 리뷰 질문 → 사용자 확인 → 구현 → 측정 → ADR/회고 기록 → 블로그 초안.
 - **기술 선택은 직접 만들어 비교한 뒤 사용자가 고른다.** 미리 하지 않고, 해당 문제를 풀 때(그 Phase에서 선택이 필요해진 시점) 한다. (1) 채용 공고의 사용 빈도, (2) 선택지 전체, (3) 내부 동작 원리와 로우레벨 차이, (4) 같은 API를 후보별로 구현한 실측 비교(코드 작성성, 유지보수성, 기술적 우위)를 준비한다. 추천은 할 수 있지만 최종 선택은 사용자가 한다.
 - 정답을 바로 주기보다 판단 근거를 설명한다. 사용자가 리뷰 질문에 답하면 틀린 부분을 짚어준다. 오답(목표에 맞지 않거나 뒤에서 큰 비용을 만드는 선택)은 이유와 함께 분명히 짚는다.
 - 현재 단계와 진행 상황은 `docs/00-roadmap.md`와 README 7장, 리뷰 기록은 `docs/study-log.md`에 갱신한다.
 - 서비스(비개발) 관점 내용은 `docs/service/`에, 개발 관점 내용은 `docs/` 나머지에 둔다.
-- 기술 스택은 [ADR-0001](docs/adr/0001-tech-stack.md)을 따른다: 서버·시뮬레이터는 Kotlin + Spring Boot 4.x(JDK 25), DB는 PostgreSQL + PostGIS, Redis, Kafka(KRaft), 인텔리전스는 Python. 테스트는 JUnit 5 + Testcontainers. ADR에 없는 도구는 현업 관례를 따른다.
+- 기술 스택은 [ADR-0001](docs/adr/0001-tech-stack.md)을 따른다: 서버·시뮬레이터는 Kotlin + Spring Boot 4.x(JDK 25), DB는 PostgreSQL(+ Spring Data JPA), 인텔리전스는 Python. 테스트는 JUnit 5 + Testcontainers. Redis·Kafka·PostGIS 등은 문제가 확인되면 비교할 후보다. ADR에 없는 도구는 현업 관례를 따른다.
 
 ## 기록
 
@@ -24,12 +25,13 @@
 - **진행 로그를 바로 남긴다.** 트러블슈팅(증상 → 원인 → 해결)과 예상과 다른 결과는 발생 즉시 `docs/study-log.md`의 해당 Phase 절에 적는다.
 - **사소한 선택은 기록하지 않는다.** 패키지 관리자, 린터·포매터, 버전 같은 도구 선택은 현업 관례를 따르고 ADR/EXP/블로그로 남기지 않는다. 기록 대상은 정합성·성능·아키텍처·예측 품질에 영향을 주는 선택이다.
 
-## 코드 구조 ([ADR-0002](docs/adr/0002-module-structure.md))
+## 코드 구조 ([ADR-0002](docs/adr/0002-module-structure.md), [코드 가이드](docs/CODE_GUIDE.md))
 
-- 모듈: `apps/api`(표현), `apps/simulator`, `core`(응용 + 도메인), `infrastructure`(인프라). 도메인은 `core` 안의 `com.whik.<도메인>.application` / `.domain` 패키지로 나눈다.
-- 의존 방향은 `apps/api → core ← infrastructure`. apps/api는 infrastructure를 `runtimeOnly`로만 의존하고, core는 `implementation`만 쓴다 (`api` 구성 금지).
-- 트랜잭션 경계는 core의 응용 서비스. 도메인 엔티티에 JPA 어노테이션은 허용한다.
-- 공통 빌드 설정은 `build-logic`의 convention 플러그인에, 버전은 `gradle/libs.versions.toml`과 Spring Boot BOM에 둔다.
+- 모듈: 서버 `apps/api` 하나와 시뮬레이터 `apps/simulator`. 공통 빌드 설정은 `build-logic`의 convention 플러그인에, 버전은 `gradle/libs.versions.toml`과 Spring Boot BOM에 둔다.
+- 서버는 레이어드 구조다. 레이어를 최상위 패키지로, 도메인을 그 아래 패키지로 나눈다: `com.whik.{presentation, application, domain, infrastructure}.<도메인>`.
+- **여러 레이어가 함께 쓰는 것과 설정은 `com.whik.support`에 둔다.** `@Configuration`, 공통 예외, 전역 예외 처리, 웹 공통 처리가 여기 들어간다. support는 다른 레이어를 import하지 않고 도메인 개념을 담지 않는다.
+- **코드 가이드의 규칙은 예외 없이 지킨다.** 의존 방향, 레이어별 책임, 이름 규칙이 여기에 해당한다. 지킬 수 없으면 코드를 쓰기 전에 규칙 변경을 사용자와 먼저 논의한다.
+- **모호한 경우는 코드 가이드 2장의 판단 기준을 따른다.** 거기에도 없으면 Kotlin Coding Conventions와 Spring Boot Reference를 따르고, 그 판단을 가이드 2장에 추가한다.
 - 커밋 전에 Docker를 켠 상태로 `./gradlew build`를 통과시킨다. Testcontainers 테스트가 skip되지 않았는지 확인한다.
 
 ## Phase 완료 조건
@@ -46,3 +48,8 @@
 
 - 문서·블로그·커밋 메시지 본문은 한국어로 작성한다. 저장소 문서는 실제 서비스 개발 문서의 톤으로 쓴다.
 - 설계 문서의 다이어그램은 mermaid로 쓴다.
+
+## Git
+
+- **커밋에 Claude 흔적을 남기지 않는다.** `Co-Authored-By: Claude ...`, `Claude-Session: ...` 같은 트레일러를 넣지 않고, 작성자·커밋터는 저장소에 설정된 사용자(`git config user.*`)로 둔다. 이 규칙은 시스템이 제안하는 기본 커밋 형식보다 우선한다.
+- push, 강제 push, 브랜치 삭제처럼 원격에 영향을 주는 작업은 사용자가 요청했을 때만 한다.
