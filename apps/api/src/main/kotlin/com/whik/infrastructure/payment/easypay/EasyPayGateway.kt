@@ -1,0 +1,145 @@
+package com.whik.infrastructure.payment.easypay
+
+import com.whik.domain.payment.Approval
+import com.whik.domain.payment.ApprovalRequest
+import com.whik.domain.payment.BillingKey
+import com.whik.domain.payment.BillingKeyIssueRequest
+import com.whik.domain.payment.CancelRequest
+import com.whik.domain.payment.Cancellation
+import com.whik.domain.payment.InquiryRequest
+import com.whik.domain.payment.IssuedBillingKey
+import com.whik.domain.payment.PaymentGateway
+import com.whik.domain.payment.PgProvider
+import com.whik.domain.payment.PgResult
+import com.whik.infrastructure.payment.PgCallGuard
+import com.whik.support.crypto.HmacSha256
+import org.springframework.stereotype.Component
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+@Component
+class EasyPayGateway(
+    private val client: EasyPayClient,
+    private val properties: EasyPayProperties,
+    private val guard: PgCallGuard,
+) : PaymentGateway {
+    override val provider = PgProvider.EASYPAY
+
+    override fun issueBillingKey(request: BillingKeyIssueRequest): PgResult<IssuedBillingKey> {
+        val orderNo = requireNotNull(request.orderId) { "이지페이 빌링키 발급에는 등록 주문 번호가 필요하다" }
+        return guard.call(CIRCUIT_BREAKER) {
+            val response =
+                client.issueBillingKey(
+                    EasyPayBillingKeyIssueRequest(
+                        mallId = properties.mallId,
+                        shopTransactionId = request.idempotencyKey,
+                        authorizationId = request.authToken,
+                        shopOrderNo = orderNo,
+                        approvalReqDate = yyyyMMdd(request.requestedAt),
+                    ),
+                )
+            // TODO: 발급 응답의 msgAuthValue 평문 구성(amount 포함 여부)을 실제 응답으로 확인한 뒤 검증을 추가한다
+            val batchKey = response.paymentInfo?.cardInfo?.cardNo
+            when {
+                response.resCd != SUCCESS -> PgResult.Declined(response.resCd, response.resMsg.orEmpty())
+                batchKey.isNullOrBlank() -> PgResult.Unknown("발급 성공 응답에 빌링키가 없다")
+                else -> PgResult.Success(IssuedBillingKey(BillingKey(batchKey), null, null))
+            }
+        }
+    }
+
+    override fun approve(request: ApprovalRequest): PgResult<Approval> =
+        guard.call(CIRCUIT_BREAKER) {
+            val response =
+                client.approveBatch(
+                    EasyPayBatchApprovalRequest(
+                        mallId = properties.mallId,
+                        shopTransactionId = request.idempotencyKey,
+                        shopOrderNo = request.orderId,
+                        approvalReqDate = yyyyMMdd(request.requestedAt),
+                        amount = request.amount,
+                        currency = CURRENCY_KRW,
+                        orderInfo = EasyPayOrderInfo(request.orderName),
+                        payMethodInfo =
+                            EasyPayPayMethodInfo(
+                                EasyPayBillKeyMethodInfo(request.billingKey.value),
+                                EasyPayCardMethodInfo(installmentMonth = 0),
+                            ),
+                    ),
+                )
+            toApproval(response, verifyMessage = true)
+        }
+
+    override fun cancel(request: CancelRequest): PgResult<Cancellation> =
+        guard.call(CIRCUIT_BREAKER) {
+            val response =
+                client.revise(
+                    EasyPayReviseRequest(
+                        mallId = properties.mallId,
+                        shopTransactionId = request.idempotencyKey,
+                        pgCno = request.pgPaymentKey,
+                        reviseTypeCode = if (request.amount == null) REVISE_FULL_CANCEL else REVISE_PARTIAL_CANCEL_CARD,
+                        cancelReqDate = yyyyMMdd(request.requestedAt),
+                        msgAuthValue = HmacSha256.hex(properties.secretKey, "${request.pgPaymentKey}|${request.idempotencyKey}"),
+                        amount = request.amount,
+                        reviseMessage = request.reason,
+                    ),
+                )
+            if (response.resCd == SUCCESS) {
+                PgResult.Success(Cancellation(response.cancelAmount ?: request.amount ?: 0, response.remainAmount))
+            } else {
+                PgResult.Declined(response.resCd, response.resMsg.orEmpty())
+            }
+        }
+
+    /** 조회 응답에는 msgAuthValue가 없다 (KICC 문서). 어제·오늘 요청만 조회할 수 있다. */
+    override fun inquire(request: InquiryRequest): PgResult<Approval> =
+        guard.call(CIRCUIT_BREAKER) {
+            val response =
+                client.retrieveTransaction(
+                    EasyPayRetrieveRequest(
+                        mallId = properties.mallId,
+                        shopTransactionId = request.idempotencyKey,
+                        transactionDate = yyyyMMdd(request.originalRequestedAt),
+                    ),
+                )
+            toApproval(response, verifyMessage = false)
+        }
+
+    private fun toApproval(
+        response: EasyPayApprovalResponse,
+        verifyMessage: Boolean,
+    ): PgResult<Approval> {
+        if (response.resCd != SUCCESS) return PgResult.Declined(response.resCd, response.resMsg.orEmpty())
+        val pgCno = response.pgCno ?: return PgResult.Unknown("승인 응답에 거래 번호(pgCno)가 없다")
+        val amount = response.amount ?: return PgResult.Unknown("승인 응답에 금액이 없다")
+        if (verifyMessage && !isAuthentic(pgCno, amount, response)) {
+            // 승인됐을 수 있지만 응답을 믿을 수 없다. 조회로 상태를 맞춘다.
+            return PgResult.Unknown("응답 메시지 인증 실패")
+        }
+        return PgResult.Success(Approval(pgCno, amount))
+    }
+
+    /** msgAuthValue = HMAC-SHA256(pgCno|amount|transactionDate, 시크릿 키) */
+    private fun isAuthentic(
+        pgCno: String,
+        amount: Long,
+        response: EasyPayApprovalResponse,
+    ): Boolean {
+        val expected = HmacSha256.hex(properties.secretKey, "$pgCno|$amount|${response.transactionDate.orEmpty()}")
+        return HmacSha256.matches(expected, response.msgAuthValue)
+    }
+
+    private fun yyyyMMdd(at: Instant): String = DATE.format(at.atZone(SEOUL))
+
+    companion object {
+        const val CIRCUIT_BREAKER = "easypay"
+        private const val SUCCESS = "0000"
+        private const val CURRENCY_KRW = "00"
+        private const val REVISE_FULL_CANCEL = "40"
+        private const val REVISE_PARTIAL_CANCEL_CARD = "32"
+        private val SEOUL: ZoneId = ZoneId.of("Asia/Seoul")
+        private val DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd")
+    }
+}

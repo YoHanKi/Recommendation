@@ -4,3 +4,51 @@ spring:
   jpa:
     # 트랜잭션 밖(뷰 렌더링·직렬화)에서 지연 로딩하지 않는다. 트랜잭션 경계는 application 계층의 서비스가 정한다.
     open-in-view: false
+  cloud:
+    openfeign:
+      client:
+        config:
+          # 기본값. 결제 요청 본문에는 빌링키가 있으므로 본문까지 남기는 FULL 로깅은 쓰지 않는다.
+          default:
+            logger-level: basic
+          toss-payments:
+            connect-timeout: 3000
+            read-timeout: 30000
+          easypay:
+            connect-timeout: 3000
+            # KICC 문서 권장: 승인·취소 응답 대기 30초
+            read-timeout: 30000
+
+whik:
+  pg:
+    # 키는 저장소에 두지 않는다. 환경변수로 주입하고, 없으면 빈 값 (실제 PG 호출은 인증 오류가 난다)
+    toss:
+      base-url: https://api.tosspayments.com
+      secret-key: ${WHIK_PG_TOSS_SECRET_KEY:}
+    easypay:
+      base-url: https://testpgapi.easypay.co.kr
+      mall-id: ${WHIK_PG_EASYPAY_MALL_ID:}
+      secret-key: ${WHIK_PG_EASYPAY_SECRET_KEY:}
+
+# PG별 서킷 브레이커. 기본값만 잡아 둔 상태이며 값은 실측으로 조정한다.
+resilience4j:
+  circuitbreaker:
+    configs:
+      pg:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        failure-rate-threshold: 50
+        slow-call-duration-threshold: 10s
+        slow-call-rate-threshold: 80
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+        # 카드 거절 같은 업무 실패는 PG 장애가 아니므로 실패로 세지 않는다
+        ignore-exceptions:
+          - com.whik.infrastructure.payment.PgDeclinedException
+    instances:
+      toss-payments:
+        base-config: pg
+      easypay:
+        base-config: pg

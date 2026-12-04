@@ -5,9 +5,13 @@ plugins {
 }
 
 dependencies {
+    implementation(platform(libs.spring.cloud.dependencies))
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("tools.jackson.module:jackson-module-kotlin")
+    // PG 연동: HTTP 클라이언트(OpenFeign)와 서킷 브레이커(Resilience4j)
+    implementation("org.springframework.cloud:spring-cloud-starter-openfeign")
+    implementation("io.github.resilience4j:resilience4j-spring-boot4")
     runtimeOnly("org.postgresql:postgresql")
 
     // bootRun 시 루트의 compose.yaml(PostgreSQL)을 자동으로 띄운다
@@ -19,4 +23,5 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
     testImplementation("org.testcontainers:testcontainers-postgresql")
+    testImplementation(libs.wiremock.standalone)
 }
