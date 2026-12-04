@@ -216,9 +216,10 @@ flowchart LR
 4. **결정 기록**: 기술 선택은 ADR로 남긴다. 무엇을 포기했고 언제 재검토해야 하는지까지 적는다.
 5. **측정으로 증명**: "빠르다", "안전하다" 대신 부하 테스트·동시성 테스트 결과로 말한다.
 6. **기기 시뮬레이터 기반 검증**: 실제 기기 대신 수천~수만 대의 가상 기기가 주행·대기·통신 지연을 재현하는 시뮬레이터로 기능과 성능을 검증한다.
+7. **기록에서 글로**: Phase가 끝나면 ADR·측정 기록·딥다이브를 재료로 기술 블로그 초안 2편을 쓴다. 기록 방법은 [기록 가이드](docs/RECORDING_GUIDE.md)에 있다.
 
 ```
-문제 정의 → 해결안 비교 → 설계 리뷰 ✋ → 구현 → 측정 → ADR·회고
+문제 정의 → 해결안 비교 → 설계 리뷰 ✋ → 구현 → 측정 → ADR·회고 → 블로그
 ```
 
 ---
@@ -247,7 +248,11 @@ flowchart LR
 | [문제 정의서 (서비스)](docs/01-problem-definition.md) | 개발 | 도메인 모델, 규모 추정, P1 ~ P6 |
 | [문제 정의서 (인텔리전스)](docs/02-part2-problem-definition.md) | 개발 | 데이터, P7 ~ P9 |
 | [ADR](docs/adr/) | 개발 | 기술 결정 기록 |
-| [설계 리뷰 기록](docs/study-log.md) | 개발 | 단계별 리뷰 질문과 답변 |
+| [설계 리뷰 기록](docs/study-log.md) | 개발 | 단계별 리뷰 질문과 답변, 진행 로그 |
+| 측정 기록 (`docs/experiments/`) | 개발 | 비교 실험의 설정·환경·결과 수치 |
+| 기술 딥다이브 (`docs/deep-dive/`) | 개발 | 결정에 쓰인 기술의 원리·설정·함정 |
+| [기록 가이드](docs/RECORDING_GUIDE.md) | 개발 | 기록 흐름, 디렉토리, 원칙 |
+| [블로그 스타일](docs/BLOG_STYLE.md) | 개발 | 블로그 초안의 말투·구조·퇴고 기준 |
 
 ---
 
@@ -261,9 +266,16 @@ flowchart LR
 ├── docs/
 │   ├── service/          # 서비스 기획 (비개발 문서)
 │   ├── adr/              # 기술 결정 기록
+│   ├── experiments/      # 측정 기록 (EXP)
+│   ├── deep-dive/        # 기술 딥다이브 (DIVE)
+│   ├── templates/        # EXP·DIVE·블로그 템플릿
 │   ├── 00-roadmap.md
 │   ├── 01-problem-definition.md
-│   └── 02-part2-problem-definition.md
+│   ├── 02-part2-problem-definition.md
+│   ├── study-log.md
+│   ├── RECORDING_GUIDE.md
+│   └── BLOG_STYLE.md
+├── blog/                 # Phase별 블로그 초안
 ├── services/             # (예정) 서비스 API, 텔레메트리 수집, 지오펜스, 운영 작업
 ├── simulator/            # (예정) 기기 시뮬레이터
 ├── intelligence/         # (예정) 데이터 파이프라인, 수요 예측, 재배치 최적화

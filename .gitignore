@@ -1,0 +1,15 @@
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# 환경 변수·비밀
+.env
+.env.*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 블로그 짤 수집 (외부 이미지 링크, 저작권 이유로 저장소에 올리지 않음)
+/blog-assets/

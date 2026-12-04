@@ -1,0 +1,6 @@
+# 줄바꿈은 LF로 고정 (Windows에서도 동일)
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.zip binary
