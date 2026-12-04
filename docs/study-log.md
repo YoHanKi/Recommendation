@@ -52,6 +52,12 @@
 - 2026-12-04 커밋 이력에서 Claude 트레일러·작성자 제거(filter-branch) 후 main 강제 push, 기본 브랜치를 main으로 바꾸고 이전 작업 브랜치 삭제
 - 2026-12-04 **레이어 규칙의 최우선 원칙**: "한쪽이 뚱뚱해지면 안 된다". 코드 가이드 1.0에 레이어별 "하는 일 / 뚱뚱해지는 신호 / 옮길 곳"과 크기 기준을 추가. 그에 따라 대여·반납 서비스를 `RentService`·`ReturnService`로 나누고, 대여 자격 판단은 도메인 정책 `RentalEligibilityPolicy`, 반납 → 결제는 이벤트로 연결
 - 2026-12-04 도메인을 실무 수준으로 확장: 회원·약관 동의 이력, 본인인증(CI·이름·생년월일·휴대폰), 운전면허, 카드(PG 빌링키), 결제(멱등 `orderId`, `UNKNOWN` 대사, 부분 취소). 데이터 분류표로 암호화 대상·보관 기간을 정리 ([기능 MVP 설계 4장](03-mvp-design.md#4-데이터-분류와-보관)). 법령 근거는 2차 자료 기반이라 출시 전 확인 필요로 표시
+- 2026-12-04 PG를 토스페이먼츠 + 이지페이(KICC) 테스트 환경으로 결정 ([ADR-0003](adr/0003-pg-integration.md), 사용자 선택). HTTP 클라이언트 OpenFeign, 서킷 브레이커 Resilience4j (사용자 선택)
+  - 의존성: Spring Cloud 2026.0.0 (Boot 4.2 대응 릴리스 트레인, OpenFeign 5.1.0), `resilience4j-spring-boot4` 2.4.0
+  - **예상과 다른 것**: `spring-cloud-starter-circuitbreaker-resilience4j`만 넣으면 `resilience4j-spring-boot4`는 버전 제약(c)으로만 잡히고 실제로 들어오지 않는다. 그러면 `resilience4j.circuitbreaker.instances.*` 설정이 적용되지 않는다. 또 Spring Cloud CircuitBreaker 추상화는 기본 1초 TimeLimiter를 끼운다 (PG 응답 대기 30초와 충돌). 그래서 추상화 없이 `resilience4j-spring-boot4`를 직접 쓰기로 함
+  - 구현: 도메인 포트 `PaymentGateway`(빌링키 발급, 승인, 취소, 조회)와 결과 `PgResult`(Success / Declined / Unknown / NotSent), 토스·이지페이 Feign 어댑터, PG별 서킷 브레이커를 거는 `PgCallGuard`, PG 라우터
+  - 테스트: WireMock으로 성공, 카드 거절(서킷 실패로 안 셈), 응답 시간 초과(Unknown), 5xx 반복 → 서킷 열림 → 이후 요청 미전송(NotSent, 실제 요청 4건만 도착), 이지페이 응답 위변조(Unknown), 취소 메시지 인증 값. 13개 통과. 실제 테스트 환경 호출(`PgSandboxTest`)은 키가 없어 skip
+  - 테스트 키: 토스 자동결제 테스트 키는 문서에 공개 키가 없고 개발자센터 가입 후 발급. 이지페이 테스트 MID 발급 페이지는 자동발급 방지 문자 입력이 있어 사용자가 직접 발급해야 함
 
 ### 설계 리뷰 질문 ✋
 

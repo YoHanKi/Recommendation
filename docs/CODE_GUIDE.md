@@ -133,5 +133,8 @@ flowchart LR
 | 이벤트 처리기가 하는 일 | 컨트롤러와 같은 "입구"로 본다. 같은 도메인의 서비스 메서드 **한 번** 호출만 한다 | 처리기에 로직이 쌓이면 또 하나의 뚱뚱한 서비스가 된다 |
 | 여러 도메인 데이터를 보는 규칙 (대여 자격: 회원·면허·결제수단·미납) | domain의 정책 `object`가 판단한다. application은 필요한 엔티티를 읽어 인자로 넘기기만 한다. 정책은 다른 도메인 타입을 인자로 받아도 되지만, 엔티티 필드로는 ID만 둔다 | 판단을 application에 두면 서비스가 뚱뚱해지고 규칙이 흩어진다 |
 | 외부 기관 연동 (PG, 본인확인, 면허 확인) | domain에 포트 인터페이스(`PaymentGateway`), infrastructure에 구현(`FakePaymentGateway`, 실제 클라이언트). 외부 응답 DTO는 infrastructure 밖으로 내보내지 않고 도메인 타입으로 바꾼다 | 외부 형식이 바뀌어도 도메인이 깨지지 않는다 |
+| Feign 클라이언트 전용 설정 (인증 헤더, 오류 변환) | 클라이언트 옆(`infrastructure.payment.toss.TossPaymentsFeignConfig`)에 두고 **`@Configuration`을 붙이지 않는다**. `@FeignClient(configuration = ...)`로만 연결한다 | `@Configuration`을 붙이면 컴포넌트 스캔에 걸려 모든 Feign 클라이언트에 적용된다. 그래서 support.config 규칙의 예외가 아니라 애초에 설정 클래스가 아니다 |
+| 외부 연동 설정값 (`@ConfigurationProperties`) | 쓰는 쪽인 infrastructure에 두고, `support.config`에서 `@ConfigurationPropertiesScan("com.whik.infrastructure")`처럼 **문자열 패키지**로 등록한다 | support가 infrastructure 클래스를 import하지 않게 한다 |
+| 비밀 값 (PG 시크릿 키, MID) | 저장소에 두지 않는다. `application.yml`에는 `${환경변수:}` 자리만 두고, 설정 클래스의 `toString()`은 가린다 | 커밋된 키는 지워도 이력에 남는다 |
 | 암복호화·해시 유틸 | `support.crypto`에 둔다. 방식(컨버터/명시적 호출 등)은 구현할 때 비교해서 정한다 | 도메인 개념을 모르는 기술 기능이다 |
 | DTO 변환 함수 위치 | 변환 대상 DTO 쪽의 companion `from(...)` 또는 확장 함수. Response는 Result에서, Result는 엔티티에서 만든다 | 변환 방향이 의존 방향과 같아진다 |

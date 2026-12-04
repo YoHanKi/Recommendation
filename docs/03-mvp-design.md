@@ -1,6 +1,6 @@
 # 기능 MVP 설계 (Phase 2)
 
-- 상태: 초안 (리뷰 대기)
+- 상태: 초안 (리뷰 대기). PG 연동(3.3)은 기본 기능 구현됨
 - 날짜: 2026-12-04
 - 관련: [ADR-0002 코드 구조](adr/0002-module-structure.md), [코드 가이드](CODE_GUIDE.md), [문제 정의서](01-problem-definition.md), [서비스 기획서](service/service-overview.md)
 
@@ -18,7 +18,10 @@
 | 대여, 반납, 요금 계산 | |
 | 결제 승인, 실패·미납 처리, 재결제, 취소(환불) | |
 
-외부 기관(본인확인기관, 운전면허 진위확인, PG)은 domain에 포트 인터페이스를 두고, infrastructure에 가짜 구현을 먼저 둔다. PG를 실제 테스트 환경과 연동할지는 결정이 필요하다 (7장).
+외부 기관은 domain에 포트 인터페이스를 두고 infrastructure에 구현한다.
+
+- **PG**: **토스페이먼츠와 이지페이(KICC) 두 곳의 테스트 환경**과 실제로 연동한다 ([ADR-0003](adr/0003-pg-integration.md)). 돈은 나가지 않는다. HTTP 클라이언트는 OpenFeign, 장애 차단은 Resilience4j 서킷 브레이커다. 자동 테스트는 WireMock으로 PG 응답(성공, 거절, 타임아웃, 5xx, 응답 위변조)을 흉내 내고, 실제 테스트 환경 호출은 키가 있을 때만 돈다 (`PgSandboxTest`).
+- **본인확인기관, 운전면허 진위확인**: 계약이 필요해서, 같은 데이터 형태를 돌려주는 가짜 구현만 둔다.
 
 ### API
 
@@ -26,7 +29,8 @@
 |---|---|---|---|
 | POST | `/members` | 가입 (본인인증 결과 토큰 + 약관 동의) | 이용자 앱 |
 | POST | `/members/me/license` | 운전면허 등록·진위 확인 | 이용자 앱 |
-| POST | `/members/me/payment-methods` | 카드 등록 (PG가 준 `authKey`로 빌링키 발급) | 이용자 앱 |
+| POST | `/members/me/payment-methods/registrations` | 카드 등록 시작: 사용할 PG와 등록창 정보(토스: `customerKey`, 이지페이: 등록창 URL) | 이용자 앱 |
+| POST | `/members/me/payment-methods` | 카드 등록 완료: PG 인증 결과(토스 `authKey`, 이지페이 `authorizationId`)로 빌링키 발급 | 이용자 앱 |
 | DELETE | `/members/me/payment-methods/{id}` | 카드 삭제 | 이용자 앱 |
 | POST | `/devices` | 기기 등록 | 관리자 |
 | GET | `/devices/nearby?lat=&lng=&radius=` | 반경 안 대여 가능 기기 | 이용자 앱 |
@@ -73,10 +77,11 @@ interface PaymentGateway {
 // infrastructure: 기술로 구현
 interface DeviceJpaRepository : JpaRepository<Device, Long>
 class DeviceRepositoryAdapter(private val jpa: DeviceJpaRepository) : DeviceRepository
-class FakePaymentGateway : PaymentGateway
+class TossPaymentsGateway : PaymentGateway
+class EasyPayGateway : PaymentGateway
 ```
 
-**이 방식을 고른 이유**: 주변 조회를 다른 저장소로 바꿔 비교하거나 가짜 PG를 실제 PG로 바꿀 때 `infrastructure`의 구현만 갈아 끼우면 된다.
+**이 방식을 고른 이유**: 주변 조회를 다른 저장소로 바꿔 비교하거나, PG를 하나 더 붙일 때 `infrastructure`의 구현만 추가하면 된다. PG 두 곳이 같은 포트를 구현하므로, 포트가 특정 PG에 치우쳐 있으면 두 번째 구현에서 바로 드러난다.
 
 **대가**: 저장소마다 어댑터 클래스가 하나씩 생긴다.
 
@@ -308,8 +313,9 @@ classDiagram
             <<Entity>>
             -Long id
             -Long memberId
-            -String customerKey
+            -PgProvider pgProvider
             -BillingKey billingKey
+            -String pgCustomerKey
             -String cardCompany
             -String cardLast4
             -CardKind cardKind
@@ -324,18 +330,36 @@ classDiagram
             -Long rentalId
             -Long memberId
             -Long paymentMethodId
+            -PgProvider pgProvider
             -Long amount
             -Long balanceAmount
             -PaymentStatus status
             -String pgPaymentKey
-            -String failureCode
-            -Instant requestedAt
             -Instant approvedAt
-            +markInProgress()
-            +approve(pgPaymentKey, at)
+            +startApproval(idempotencyKey, at) PgTransaction
+            +approve(pgPaymentKey, approvedAmount, at)
             +fail(code, message)
             +markUnknown()
-            +cancel(amount, reason, at) PaymentCancel
+            +cancel(amount, reason, idempotencyKey, at) PgTransaction
+        }
+        class PgTransaction {
+            <<Entity>>
+            -Long id
+            -Long paymentId
+            -PgTransactionType type
+            -String idempotencyKey
+            -Long amount
+            -PgTransactionStatus status
+            -String pgTransactionKey
+            -String resultCode
+            -String resultMessage
+            -Instant requestedAt
+            -Instant respondedAt
+        }
+        class PgProvider {
+            <<enumeration>>
+            TOSS_PAYMENTS
+            EASYPAY
         }
         class PaymentStatus {
             <<enumeration>>
@@ -347,48 +371,66 @@ classDiagram
             PARTIAL_CANCELED
             CANCELED
         }
-        class PaymentCancel {
-            <<Entity>>
-            -Long id
-            -Long paymentId
-            -Long amount
-            -String reason
-            -String pgTransactionKey
-            -Instant canceledAt
-        }
-        class PaymentGateway {
+        class PaymentGatewayResolver {
             <<port>>
-            +issueBillingKey(customerKey, authKey) BillingKeyResult
-            +approve(request) ApprovalResult
-            +cancel(pgPaymentKey, amount, reason) CancelResult
-            +findByOrderId(orderId) ApprovalResult
+            +provider() PgProvider
+            +startBillingKeyRegistration(request) RegistrationStart
+            +issueBillingKey(request) BillingKeyResult
+            +approve(request) PgResult
+            +cancel(request) PgResult
+            +inquire(transaction) PgResult
             +deleteBillingKey(billingKey)
+        }
+        class PaymentGatewayResolver {
+            <<port>>
+            +resolve(provider) PaymentGateway
         }
     }
 
     Payment --> PaymentStatus
-    Payment "1" *-- "0..*" PaymentCancel
+    Payment --> PgProvider
+    PaymentMethod --> PgProvider
+    Payment "1" *-- "1..*" PgTransaction : 승인·취소 요청 이력
     Payment ..> PaymentMethod : paymentMethodId
+    PaymentGatewayResolver ..> PaymentGateway
 ```
 
 ```mermaid
 stateDiagram-v2
     [*] --> READY: 결제 생성 (orderId 발급)
-    READY --> IN_PROGRESS: PG 승인 요청 직전
+    READY --> IN_PROGRESS: 승인 요청 기록 (PgTransaction)
     IN_PROGRESS --> APPROVED: 승인
     IN_PROGRESS --> FAILED: 거절 (한도, 정지 카드 등)
     IN_PROGRESS --> UNKNOWN: 응답 없음 (타임아웃)
-    UNKNOWN --> APPROVED: orderId로 조회해 대사
-    UNKNOWN --> FAILED: orderId로 조회해 대사
+    UNKNOWN --> APPROVED: 요청 키로 조회해 대사
+    UNKNOWN --> FAILED: 조회 결과 미승인
+    IN_PROGRESS --> FAILED: 승인됐지만 금액 불일치·DB 반영 실패 → 망취소
     APPROVED --> PARTIAL_CANCELED: 부분 취소
     APPROVED --> CANCELED: 전액 취소
     PARTIAL_CANCELED --> CANCELED: 남은 금액 취소
 ```
 
-- **카드번호·CVC·유효기간은 서버가 받지 않는다.** 이용자는 PG 결제창에 카드를 입력하고, 서버는 PG가 돌려준 일회성 `authKey`로 빌링키를 발급받아 저장한다. 서버가 보관하는 카드 정보는 카드사와 뒤 4자리뿐이다.
-- **빌링키는 암호화 대상이다.** `customerKey`와 함께 있으면 결제가 가능한 자격 증명이다. `customerKey`는 추측할 수 없는 UUID로 만든다 (자동 증가 숫자 금지).
-- **`orderId`가 멱등 키다.** 결제 한 건에 `orderId` 하나를 미리 만들어 저장한 뒤 PG를 호출한다. 재시도는 같은 `orderId`로 하고, 응답이 없으면(`UNKNOWN`) 다시 승인하지 않고 `orderId`로 조회해 상태를 맞춘다. 이중 결제를 막는 핵심이다.
-- `rentalId`에 unique 제약을 건다. 대여 한 건에 결제 한 건이다. 재결제는 새 `Payment`가 아니라 같은 결제의 재시도다.
+**카드 정보**
+
+- 카드번호·CVC·유효기간은 서버가 받지 않는다. 이용자는 PG 등록창에 카드를 입력하고, 서버는 PG 인증 결과로 빌링키를 발급받아 저장한다. 서버가 보관하는 카드 정보는 카드사와 뒤 4자리뿐이다.
+- 빌링키는 **발급한 PG에서만** 쓸 수 있다. 그래서 `PaymentMethod`와 `Payment`가 `pgProvider`를 들고, 결제는 그 카드를 등록한 PG로 보낸다 (`PaymentGatewayResolver`).
+- 빌링키는 암호화 대상이다. 토스는 빌링키와 `customerKey`가 함께 있어야 결제되고, 이지페이는 빌링키(batchKey)만으로 결제된다. 이지페이 쪽이 유출 시 위험이 더 크다.
+- 새 카드를 어느 PG로 등록할지는 설정값(기본 PG)으로 정한다.
+
+**멱등성: 두 PG의 방식이 다르다**
+
+| | 토스페이먼츠 | 이지페이 (KICC) |
+|---|---|---|
+| 멱등 키 | `Idempotency-Key` 헤더. 키 + API 키 + URL + 메서드가 같으면 같은 요청 | 본문의 `shopTransactionId`. 요청마다 고유, 당일 자정까지 유효. 재사용하면 중복 오류 |
+| 응답이 없을 때 | `orderId`로 결제 조회 | `shopTransactionId` + 요청 날짜로 거래 조회 (어제·오늘만 조회 가능) |
+| 승인 후 문제가 생기면 | 결제 취소 API | 망취소: 승인됐는데 금액이 다르거나 우리 DB 반영이 실패하면 취소 (KICC 문서가 명시) |
+| 응답 위변조 확인 | (TLS + 시크릿 키 Basic 인증) | `msgAuthValue` = HMAC-SHA256(값\|값\|값, 시크릿 키)를 검증 |
+
+두 방식을 모두 담으려고 **PG에 보내는 요청 하나하나를 `PgTransaction`으로 먼저 저장**한다. 요청마다 우리가 만든 멱등 키, 요청 시각, 결과 코드, PG 거래 키를 남긴다.
+- 타임아웃이 나면 그 기록으로 조회해 상태를 맞춘다 (`UNKNOWN` 대사).
+- 분쟁이 생기면 "언제 어떤 요청을 보냈고 무엇을 받았는지"를 그대로 보여줄 수 있다.
+- `Payment.orderId`는 결제 한 건의 주문 번호(토스 `orderId`, 이지페이 `shopOrderNo`)다. `PgTransaction.idempotencyKey`는 요청 한 번의 키다.
+- `rentalId`에 unique 제약을 건다. 대여 한 건에 결제 한 건이고, 재결제는 같은 `Payment`에 새 `PgTransaction`을 더하는 것이다.
 - 결제·취소 기록은 탈퇴 후에도 5년 보관한다 (4장).
 
 ## 4. 데이터 분류와 보관
@@ -404,9 +446,10 @@ stateDiagram-v2
 | 이름 | `IdentityVerification.name` | 개인정보 | 암호화 (내부 정책) | `홍*동` | 탈퇴 시 파기 |
 | 생년월일 | `IdentityVerification.birthDate` | 개인정보 | 암호화 (내부 정책) | 노출 안 함 (나이 판단에만 사용) | 탈퇴 시 파기 |
 | 휴대폰 번호 | `IdentityVerification.phone` | 개인정보 | 암호화 + 블라인드 인덱스 (번호로 회원 찾기) | `010-****-5678` | 탈퇴 시 파기 |
-| 빌링키 | `PaymentMethod.billingKey` | 결제 자격 증명 | 암호화 | 노출 안 함 | 카드 삭제·탈퇴 시 PG에서도 삭제 |
+| 빌링키 (토스 billingKey, 이지페이 batchKey) | `PaymentMethod.billingKey` | 결제 자격 증명 | 암호화 | 노출 안 함 | 카드 삭제·탈퇴 시 PG에서도 삭제 |
+| PG 시크릿 키, 이지페이 MID | 설정 | 비밀 설정 | **저장소에 커밋하지 않음**. 환경변수로 주입 | - | - |
 | 카드사, 카드 뒤 4자리 | `PaymentMethod` | 개인정보 (약함) | 평문 | 그대로 | 카드 삭제 시 파기 |
-| 결제·취소 기록 | `Payment`, `PaymentCancel` | 거래기록 | 평문 | 본인에게만 | **5년** 보관, 탈퇴 후 분리 보관 |
+| 결제·PG 요청 기록 | `Payment`, `PgTransaction` | 거래기록 | 평문 | 본인에게만 | **5년** 보관, 탈퇴 후 분리 보관 |
 | 대여 기록 (요금 내역) | `Rental` | 거래기록 | 평문 | 본인에게만 | **5년** 보관 (계약 기록) |
 | 약관 동의 이력 | `TermsAgreement` | 동의 기록 | 평문 | 본인에게만 | 보관 기간 결정 필요 |
 | 대여 중 이동 경로 | `LocationReport` + `Rental` | 개인위치정보 (회원과 연결될 때) | 평문 (암호화 여부 결정 필요) | 본인 영수증에만 | 이용·제공사실 확인자료 **6개월 이상** 보존, 목적 달성 후 파기 |
@@ -444,12 +487,16 @@ sequenceDiagram
     Lic-->>S: 유효 / 정지·취소 / 불일치
     S->>S: DriverLicense 저장 (면허번호 암호화)
 
-    App->>PG: 카드 등록창 (customerKey)
-    PG-->>App: authKey (일회성)
-    App->>S: POST /members/me/payment-methods (authKey)
-    S->>PG: issueBillingKey(customerKey, authKey)
-    PG-->>S: billingKey, 카드사, 뒤 4자리
-    S->>S: PaymentMethod 저장 (빌링키 암호화)
+    App->>S: POST /members/me/payment-methods/registrations
+    S->>S: 기본 PG 선택, 토스면 customerKey(UUID) 발급
+    S->>PG: (이지페이만) 등록창 요청 /api/ep9/trades/webpay
+    S-->>App: PG, 등록창 정보 (토스: customerKey / 이지페이: authPageUrl)
+    App->>PG: 카드 등록창에서 카드 입력
+    PG-->>App: 인증 결과 (토스: authKey / 이지페이: authorizationId)
+    App->>S: POST /members/me/payment-methods (PG, 인증 결과)
+    S->>PG: issueBillingKey (트랜잭션 밖)
+    PG-->>S: 빌링키, 카드사, 뒤 4자리
+    S->>S: PaymentMethod 저장 (pgProvider, 빌링키 암호화)
 ```
 
 ### 5.2 대여
@@ -479,10 +526,11 @@ sequenceDiagram
     R-->>C: RentalResult (요금 확정, 결제 대기)
     R--)H: RentalEnded (커밋 후)
     H->>P: payForRental(rentalId)
-    Note over P: 트랜잭션 2: Payment READY(orderId) 저장 → IN_PROGRESS
-    P->>PG: approve(orderId, 금액, 빌링키)  [트랜잭션 밖]
+    Note over P: 트랜잭션 2: Payment READY(orderId) 저장, PgTransaction(멱등 키) 저장 → IN_PROGRESS
+    P->>PG: resolve(카드의 PG).approve(멱등 키, 금액, 빌링키)  [트랜잭션 밖]
     PG-->>P: 승인 / 거절 / 응답 없음
-    Note over P: 트랜잭션 3: APPROVED·FAILED·UNKNOWN 기록, rental.markPaid / markPaymentFailed
+    Note over P: 트랜잭션 3: 결과 기록. 승인 금액 불일치나 기록 실패면 망취소
+    Note over P: APPROVED → rental.markPaid / FAILED → rental.markPaymentFailed / UNKNOWN → 대사 대상
 ```
 
 - **PG 호출은 DB 트랜잭션 밖에서 한다.** 트랜잭션 안에서 외부 호출을 하면 PG가 느릴 때 DB 커넥션을 붙잡고, 롤백돼도 PG 승인은 되돌아가지 않는다.
@@ -537,7 +585,7 @@ classDiagram
         class PaymentRepository {
             <<interface>>
         }
-        class PaymentGateway {
+        class PaymentGatewayResolver {
             <<port>>
         }
     }
@@ -546,7 +594,9 @@ classDiagram
         class RentalRepositoryAdapter
         class DeviceRepositoryAdapter
         class PaymentRepositoryAdapter
-        class FakePaymentGateway
+        class PaymentGatewayRouter
+        class TossPaymentsGateway
+        class EasyPayGateway
     }
 
     RentalController --> RentService
@@ -559,11 +609,13 @@ classDiagram
     ReturnService --> DeviceRepository
     RentalPaymentHandler --> PaymentService
     PaymentService --> PaymentRepository
-    PaymentService --> PaymentGateway
+    PaymentService --> PaymentGatewayResolver
     RentalRepositoryAdapter ..|> RentalRepository
     DeviceRepositoryAdapter ..|> DeviceRepository
     PaymentRepositoryAdapter ..|> PaymentRepository
-    FakePaymentGateway ..|> PaymentGateway
+    PaymentGatewayRouter ..|> PaymentGatewayResolver
+    PaymentGatewayRouter --> TossPaymentsGateway
+    PaymentGatewayRouter --> EasyPayGateway
 ```
 
 대여와 반납을 `RentalService` 하나에 두지 않고 `RentService`, `ReturnService`로 나눴다. 반납은 요금 계산과 이벤트 발행까지 맡아서, 한 클래스에 두면 그 클래스만 커진다.
@@ -589,12 +641,12 @@ com.whik
 │   ├── device      Device, DeviceStatus, GeoPoint, 저장소
 │   ├── rental      Rental, RentalStatus, RentalEligibilityPolicy, RentalEnded, 저장소
 │   ├── pricing     FarePolicy, Fare, FareCalculator, 저장소
-│   ├── payment     PaymentMethod, Payment, PaymentCancel, PaymentStatus, PaymentGateway, 저장소
+│   ├── payment     PaymentMethod, Payment, PgTransaction, PaymentStatus, PgProvider, PaymentGateway, PaymentGatewayResolver, 저장소
 │   └── telemetry   LocationReport, 저장소
 ├── infrastructure
 │   ├── <도메인>    XxxJpaRepository, XxxRepositoryAdapter
 │   ├── identity    FakeIdentityVerifier, FakeLicenseVerifier
-│   └── payment     FakePaymentGateway (실제 PG 연동 시 여기에 추가)
+│   └── payment     TossPaymentsGateway, EasyPayGateway (+ 메시지 인증 검증), PaymentGatewayRouter, PG 요청·응답 DTO
 └── support
     ├── config      JpaConfig, ClockConfig
     ├── error       ErrorCode, WhikException
@@ -614,8 +666,6 @@ com.whik
 | 반납 → 결제 연결의 신뢰성 | 커밋 후 이벤트(`@TransactionalEventListener`) / 아웃박스 테이블 + 폴러 / 미결제 대여 주기 스캔 | 서버가 죽었을 때 결제 누락, 중복 실행 |
 | `UNKNOWN` 결제 대사 | 즉시 재조회 / 주기 대사 배치 | 이중 결제 0건 보장, 지연 |
 | 쿼리 방식 | QueryDSL / MyBatis / Kotlin JDSL / Spring Data 기본 | [study-log](study-log.md) Phase 1 기록 참고 |
+| PG 서킷 브레이커 설정값 | 창 크기, 실패율·느린 호출 기준, 열림 유지 시간 | 실측(EXP)으로 조정. 지금은 기본값 ([ADR-0003](adr/0003-pg-integration.md)) |
 | 스키마 관리 | JPA `ddl-auto` / Flyway | |
 
-지금 정해야 하는 것:
-
-- **PG 연동 수준**: 가짜 PG만 / 실제 PG 테스트 환경(예: 토스페이먼츠 테스트 키)까지. 본인확인기관과 면허 진위확인은 계약이 필요해서 가짜 구현만 한다.

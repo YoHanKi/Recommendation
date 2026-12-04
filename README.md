@@ -232,7 +232,7 @@ flowchart LR
 |---|---|---|
 | Phase 0 | 도메인 분석·문제 정의·서비스 기획 | 🟡 진행 중 |
 | Phase 1 | 기술 스택, 코드 구조, 빌드 뼈대 | 🟡 진행 중 |
-| Phase 2 | 기능 MVP (DB만): 회원·본인인증·면허·카드 등록, 기기·주변 조회, 대여·반납·요금·결제 | ⬜ |
+| Phase 2 | 기능 MVP (DB만): 회원·본인인증·면허·카드 등록, 기기·주변 조회, 대여·반납·요금·결제 | 🟡 PG 연동(토스페이먼츠·이지페이) 기본 구현 |
 | Phase 3 | 데이터 투입: 기기 시뮬레이터, 대량 데이터, 첫 측정 | ⬜ |
 | Phase 4 ~ | 실제로 만난 문제마다 개선 (후보 비교 → 도입) | ⬜ 발견 시 추가 |
 | Phase 10 ~ 14 | 인텔리전스 (P7 ~ P9), 운영 연계 | ⬜ |
@@ -299,6 +299,13 @@ flowchart LR
 ./gradlew build                  # 전체 빌드 + 테스트 (Docker가 켜져 있어야 Testcontainers 테스트가 실행됨)
 ./gradlew :apps:api:bootRun      # compose.yaml의 PostgreSQL을 자동으로 띄우고 API 실행
 ```
+
+PG 테스트 환경 키는 저장소에 두지 않고 환경변수로 넣는다 ([ADR-0003](docs/adr/0003-pg-integration.md)). 키가 있으면 `PgSandboxTest`가 실제 테스트 환경을 호출하고, 없으면 skip된다.
+
+| 환경변수 | 발급처 |
+|---|---|
+| `WHIK_PG_TOSS_SECRET_KEY` | 토스페이먼츠 개발자센터 > API 키 > API 개별 연동 키의 테스트 시크릿 키 (`test_sk_...`) |
+| `WHIK_PG_EASYPAY_MALL_ID`, `WHIK_PG_EASYPAY_SECRET_KEY` | [KICC 테스트 MID 발급](https://testwww.easypay.co.kr/common/IssueTestMidAction.do) (발급 화면을 벗어나면 다시 볼 수 없다) |
 
 ---
 
