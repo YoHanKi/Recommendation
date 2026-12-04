@@ -229,7 +229,7 @@ flowchart LR
 | 단계 | 내용 | 상태 |
 |---|---|---|
 | Phase 0 | 도메인 분석·문제 정의·서비스 기획 | 🟡 진행 중 |
-| Phase 1 | 아키텍처 뼈대, 기술 스택 결정 | ⬜ |
+| Phase 1 | 아키텍처 뼈대, 기술 스택 결정 | 🟡 진행 중 |
 | Phase 2 | 기기 시뮬레이터 | ⬜ |
 | Phase 3 ~ 8 | 서비스 핵심 과제 (P1 ~ P6) | ⬜ |
 | Phase 9 | 통합 부하 테스트·관측성 | ⬜ |
@@ -258,11 +258,18 @@ flowchart LR
 
 ## 9. 저장소 구조
 
-현재는 문서만 있다. 구현이 시작되면 아래 구조로 확장한다. (세부 구조는 Phase 1에서 확정)
+서버 코드는 레이어별 Gradle 모듈 4개로 나누고, 도메인은 패키지로 나눈다 ([ADR-0002](docs/adr/0002-module-structure.md)).
 
 ```
 .
-├── README.md
+├── apps/
+│   ├── api/              # 표현 계층: Controller, 요청·응답 DTO, Spring Boot 진입점 (com.whik)
+│   └── simulator/        # 가상 기기 (Spring 없는 Kotlin 앱)
+├── core/                 # 응용 + 도메인 계층: com.whik.<도메인>.application / .domain
+├── infrastructure/       # 인프라 계층: JPA·PostGIS, Redis, Kafka, Mock PG 구현
+├── build-logic/          # Gradle 공통 설정 (convention 플러그인)
+├── gradle/               # 버전 카탈로그, wrapper
+├── compose.yaml          # 로컬 PostgreSQL(PostGIS)·Redis·Kafka
 ├── docs/
 │   ├── service/          # 서비스 기획 (비개발 문서)
 │   ├── adr/              # 기술 결정 기록
@@ -276,11 +283,16 @@ flowchart LR
 │   ├── RECORDING_GUIDE.md
 │   └── BLOG_STYLE.md
 ├── blog/                 # Phase별 블로그 초안
-├── services/             # (예정) 서비스 API, 텔레메트리 수집, 지오펜스, 운영 작업
-├── simulator/            # (예정) 기기 시뮬레이터
-├── intelligence/         # (예정) 데이터 파이프라인, 수요 예측, 재배치 최적화
-├── infra/                # (예정) 로컬 실행 환경, 모니터링
-└── loadtest/             # (예정) 부하·동시성 테스트 시나리오
+├── intelligence/         # (예정) Python: 데이터 파이프라인, 수요 예측, 재배치 최적화
+└── loadtest/             # (예정) 부하·동시성 테스트 시나리오 (k6)
+```
+
+의존 방향은 `apps/api → core ← infrastructure`다. apps/api는 infrastructure를 `runtimeOnly`로만 의존해서, 컨트롤러가 리포지토리 구현을 직접 import하면 컴파일이 실패한다.
+
+```bash
+./gradlew build                  # 전체 빌드 + 테스트 (Docker가 켜져 있어야 Testcontainers 테스트가 실행됨)
+./gradlew :apps:api:bootRun      # compose.yaml의 PostgreSQL·Redis를 자동으로 띄우고 API 실행
+docker compose --profile kafka up -d   # Kafka까지 띄울 때
 ```
 
 ---

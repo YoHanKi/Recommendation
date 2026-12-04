@@ -13,3 +13,8 @@ Thumbs.db
 
 # 블로그 짤 수집 (외부 이미지 링크, 저작권 이유로 저장소에 올리지 않음)
 /blog-assets/
+
+# Gradle / Kotlin
+.gradle/
+build/
+.kotlin/

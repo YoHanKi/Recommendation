@@ -4,3 +4,7 @@
 *.png binary
 *.jpg binary
 *.zip binary
+*.jar binary
+
+# Windows 배치 파일은 CRLF여야 cmd에서 안전하게 실행된다
+*.bat text eol=crlf

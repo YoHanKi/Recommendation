@@ -22,6 +22,14 @@
 - **진행 로그를 바로 남긴다.** 트러블슈팅(증상 → 원인 → 해결)과 예상과 다른 결과는 발생 즉시 `docs/study-log.md`의 해당 Phase 절에 적는다.
 - **사소한 선택은 기록하지 않는다.** 패키지 관리자, 린터·포매터, 버전 같은 도구 선택은 현업 관례를 따르고 ADR/EXP/블로그로 남기지 않는다. 기록 대상은 정합성·성능·아키텍처·예측 품질에 영향을 주는 선택이다.
 
+## 코드 구조 ([ADR-0002](docs/adr/0002-module-structure.md))
+
+- 모듈: `apps/api`(표현), `apps/simulator`, `core`(응용 + 도메인), `infrastructure`(인프라). 도메인은 `core` 안의 `com.whik.<도메인>.application` / `.domain` 패키지로 나눈다.
+- 의존 방향은 `apps/api → core ← infrastructure`. apps/api는 infrastructure를 `runtimeOnly`로만 의존하고, core는 `implementation`만 쓴다 (`api` 구성 금지).
+- 트랜잭션 경계는 core의 응용 서비스. 도메인 엔티티에 JPA 어노테이션은 허용한다.
+- 공통 빌드 설정은 `build-logic`의 convention 플러그인에, 버전은 `gradle/libs.versions.toml`과 Spring Boot BOM에 둔다.
+- 커밋 전에 Docker를 켠 상태로 `./gradlew build`를 통과시킨다. Testcontainers 테스트가 skip되지 않았는지 확인한다.
+
 ## Phase 완료 조건
 
 구현과 테스트, 측정(EXP), ADR, **ADR별 딥다이브(DIVE)**, 설계 리뷰 기록(study-log), 블로그 초안 2편(`blog/`). 단, 문서만 다루는 Phase 0·1은 블로그를 생략할 수 있다. 딥다이브는 어느 Phase에서도 생략하지 않는다.
