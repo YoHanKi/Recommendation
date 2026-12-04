@@ -53,7 +53,7 @@ flowchart LR
 - 저장소는 **도메인에 인터페이스, 인프라에 어댑터**로 둔다. 구현을 바꿔 비교할 때 인프라만 갈아 끼우기 위해서다.
 - 레이어별 규칙과 모호할 때의 판단 기준은 [코드 가이드](../CODE_GUIDE.md), MVP 클래스 다이어그램은 [기능 MVP 설계](../03-mvp-design.md)에 있다.
 - `support`는 다른 레이어를 모른다. 도메인 개념은 두지 않는다.
-- 도메인 패키지는 MVP 기준 device, rental, pricing, telemetry, member.
+- 도메인 패키지는 MVP 기준 member, identity, device, rental, pricing, payment, telemetry.
 
 ### 일부러 느슨하게 둔 것
 
