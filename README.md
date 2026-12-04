@@ -96,7 +96,7 @@
 
 ## 3. 시스템 구성
 
-구현 기술(언어, DB, 메시지 큐 등)은 각 문제별 비교 검토를 거쳐 [ADR](docs/adr/)로 결정한다. 아래는 **역할 기준**의 구성이다.
+기본 기술 스택은 [ADR-0001](docs/adr/0001-tech-stack.md)에서 정했다 (Kotlin + Spring Boot, PostgreSQL + PostGIS, Redis, Kafka, Python). 각 문제에서 이 도구들을 어떻게 쓸지는 문제별 비교 검토를 거쳐 [ADR](docs/adr/)로 결정한다. 아래는 **역할 기준**의 구성이다.
 
 ```mermaid
 flowchart LR

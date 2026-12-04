@@ -9,7 +9,7 @@
 - 정답을 바로 주기보다 판단 근거를 설명한다. 사용자가 리뷰 질문에 답하면 틀린 부분을 짚어준다. 오답(목표에 맞지 않거나 뒤에서 큰 비용을 만드는 선택)은 이유와 함께 분명히 짚는다.
 - 현재 단계와 진행 상황은 `docs/00-roadmap.md`와 README 7장, 리뷰 기록은 `docs/study-log.md`에 갱신한다.
 - 서비스(비개발) 관점 내용은 `docs/service/`에, 개발 관점 내용은 `docs/` 나머지에 둔다.
-- 구체적인 언어·프레임워크는 사용자가 정하기 전까지 가정하지 않는다.
+- 기술 스택은 [ADR-0001](docs/adr/0001-tech-stack.md)을 따른다: 서버·시뮬레이터는 Kotlin + Spring Boot 4.x(JDK 25), DB는 PostgreSQL + PostGIS, Redis, Kafka(KRaft), 인텔리전스는 Python. 테스트는 JUnit 5 + Testcontainers. ADR에 없는 도구는 현업 관례를 따른다.
 
 ## 기록
 
