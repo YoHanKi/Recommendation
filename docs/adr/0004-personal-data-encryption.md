@@ -1,6 +1,6 @@
 # ADR-0004: 개인정보 암호화 — JPA AttributeConverter + AES-256-GCM, 블라인드 인덱스는 HMAC-SHA256
 
-- 상태: 잠정 채택 (후보 비교 EXP TBD)
+- 상태: 채택 (비교 실험 [EXP-01](../experiments/EXP-01-encryption-strategy.md), 딥다이브 [DIVE-02](../deep-dive/DIVE-02-encrypted-attribute-converter.md))
 - 날짜: 2026-12-05
 - 관련: [기능 MVP 설계 4장 데이터 분류](../03-mvp-design.md#4-데이터-분류와-보관), [코드 가이드 1.4](../CODE_GUIDE.md#14-개인정보와-결제정보), [DIVE-02](../deep-dive/DIVE-02-encrypted-attribute-converter.md)
 
@@ -19,8 +19,8 @@
 
 | 후보 | 기준 1 | 기준 2 | 기준 3 | 기준 4 | 측정 |
 |---|---|---|---|---|---|
-| **A. JPA `AttributeConverter` (autoApply)** | ○ 엔티티는 값 객체만 든다 | ○ 앱에서 암복호화 | ○ 저장 형식에 키 버전 | ○ | 컨버터 호출 횟수 측정함 (DIVE-02) |
-| B. 서비스에서 명시적 암복호화(포트) | × 서비스마다 암복호화 코드 | ○ | ○ | ○ | TBD |
+| **A. JPA `AttributeConverter` (autoApply)** | ○ 엔티티는 값 객체만 든다 | ○ 앱에서 암복호화 | ○ 저장 형식에 키 버전 | ○ | 컨버터 호출 횟수(DIVE-02), EXP-01: 1,000명 목록 18~21ms |
+| B. 서비스에서 명시적 암복호화(포트) | × 서비스마다 암복호화 코드 | ○ | ○ | ○ | EXP-01: 1,000명 목록 7~8ms (A 18~21ms) |
 | C. DB `pgcrypto` | ○ | × 키가 SQL 파라미터로 DB에 간다 | △ | △ SQL에 섞임 | 비교 안 함 (기준 2 탈락) |
 | D. Jasypt | ○ (컨버터와 비슷) | ○ | △ 버전 관리 직접 | ○ | 비교 안 함 (A와 구조가 같고 의존만 늘어난다) |
 
@@ -28,7 +28,7 @@
 
 ## 결정
 
-**A안을 잠정 채택한다** (사용자 선택, 2026-12-05). 후보 비교 EXP(B안과 작성성·호출 비용 비교)는 Phase 2 마무리에서 한다.
+**A안을 채택한다** (사용자 선택, 2026-12-05). [EXP-01](../experiments/EXP-01-encryption-strategy.md)에서 B안(명시적 복호화)과 비교했다. 회원 1,000명 목록에서 B가 약 11~13ms 빠르지만(A 18~21ms, B 7~8ms, 중앙값) 단건 경로에서는 무시할 수준이고, B는 서비스 곳곳에 암복호화 코드를 만든다. 대량 목록이 생기면 필요한 컬럼만 읽는 조회를 따로 둔다.
 
 - 값 객체(`PersonName` 등)마다 infrastructure에 `@Converter(autoApply = true)` 컨버터를 둔다. autoApply라 엔티티에 `@Convert`가 필요 없어 domain이 infrastructure를 import하지 않는다.
 - 암호화는 `support.crypto.PersonalDataCipher`(AES-256-GCM, 매번 새 12바이트 IV). 저장 형식 `{키 버전}:{base64(IV + 암호문 + 태그)}`.
