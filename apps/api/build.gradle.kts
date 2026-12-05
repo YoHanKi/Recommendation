@@ -33,3 +33,17 @@ dependencies {
     testImplementation("org.awaitility:awaitility-kotlin")
     testImplementation(libs.wiremock.standalone)
 }
+
+// 측정 실험(EXP 문서용)은 일반 빌드에서 빼고 따로 돌린다: ./gradlew :apps:api:experiment
+tasks.test {
+    useJUnitPlatform { excludeTags("experiment") }
+}
+
+tasks.register<Test>("experiment") {
+    description = "EXP 문서용 측정 실험 (@Tag(\"experiment\"))"
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("experiment") }
+    outputs.upToDateWhen { false }
+}
