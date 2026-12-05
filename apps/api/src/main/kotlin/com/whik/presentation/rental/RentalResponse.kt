@@ -5,18 +5,23 @@ import java.time.Instant
 
 /** 대여 API 응답 */
 class RentalResponse private constructor() {
+    /**
+     * @property status UNLOCKING(잠금 해제 대기), ACTIVE, ENDED, PAID, PAYMENT_FAILED, CANCELED(잠금 해제 실패, 요금 없음)
+     * @property startedAt 기기가 잠금 해제를 응답한 시각 (과금 시작). 잠금 해제 전에는 null
+     */
     data class Detail(
         val rentalId: Long,
         val deviceId: Long,
         val status: String,
-        val startedAt: Instant,
+        val requestedAt: Instant,
+        val startedAt: Instant?,
         val endedAt: Instant?,
         val fare: Fare?,
         val payment: Payment?,
     ) {
         companion object {
             fun from(r: RentalResult.Detail): Detail =
-                Detail(r.rentalId, r.deviceId, r.status, r.startedAt, r.endedAt, r.fare?.let(Fare::from), r.payment?.let(Payment::from))
+                Detail(r.rentalId, r.deviceId, r.status, r.requestedAt, r.startedAt, r.endedAt, r.fare?.let(Fare::from), r.payment?.let(Payment::from))
         }
     }
 

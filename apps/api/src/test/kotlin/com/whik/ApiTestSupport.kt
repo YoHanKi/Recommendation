@@ -24,6 +24,7 @@ import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
+import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import org.testcontainers.junit.jupiter.Testcontainers
 
@@ -142,10 +143,29 @@ abstract class ApiTestSupport {
         ).read("$.deviceId").toLong()
 
     /** 대여하고 대여 ID를 돌려준다. */
+    /** 대여하고, 기기가 잠금 해제 명령을 가져가 성공 응답한 것까지 흉내 낸다 (대여 ACTIVE). 대여 ID를 돌려준다 */
     fun rent(
         memberId: Long,
         deviceId: Long,
-    ): Long = postJson("/api/v1/rentals", """{"deviceId":$deviceId}""", memberId).read("$.rentalId").toLong()
+        couponId: Long? = null,
+    ): Long {
+        val rentalId =
+            postJson("/api/v1/rentals", """{"deviceId":$deviceId,"couponId":${couponId ?: "null"}}""", memberId).read("$.rentalId").toLong()
+        answerCommands(deviceId, "UNLOCK", success = true)
+        return rentalId
+    }
+
+    /** 기기가 명령을 가져가 [type] 명령에 응답한다. 응답한 명령 ID를 돌려준다 */
+    fun answerCommands(
+        deviceId: Long,
+        type: String,
+        success: Boolean,
+    ): List<Long> {
+        val body = mockMvc.get("/api/v1/devices/$deviceId/commands").andReturn().response.contentAsString
+        val ids = JsonPath.parse(body).read<List<Any>>("$[?(@.type == '$type')].commandId").map { it.toString().toLong() }
+        ids.forEach { postJson("/api/v1/devices/$deviceId/commands/$it/ack", """{"success":$success}""").andExpect { status { isNoContent() } } }
+        return ids
+    }
 
     fun returnDevice(
         memberId: Long,

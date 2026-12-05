@@ -13,8 +13,8 @@ class RentalRepositoryAdapter(
 
     override fun findById(id: Long): Rental? = jpa.findById(id).orElse(null)
 
-    override fun existsByMemberIdAndStatus(
+    override fun existsByMemberIdAndStatusIn(
         memberId: Long,
-        status: RentalStatus,
-    ): Boolean = jpa.existsByMemberIdAndStatus(memberId, status)
+        statuses: Collection<RentalStatus>,
+    ): Boolean = jpa.existsByMemberIdAndStatusIn(memberId, statuses)
 }

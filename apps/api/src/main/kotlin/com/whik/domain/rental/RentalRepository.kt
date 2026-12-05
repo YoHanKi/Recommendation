@@ -5,8 +5,8 @@ interface RentalRepository {
 
     fun findById(id: Long): Rental?
 
-    fun existsByMemberIdAndStatus(
+    fun existsByMemberIdAndStatusIn(
         memberId: Long,
-        status: RentalStatus,
+        statuses: Collection<RentalStatus>,
     ): Boolean
 }

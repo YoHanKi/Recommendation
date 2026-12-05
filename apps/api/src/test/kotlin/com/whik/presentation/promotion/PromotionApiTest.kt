@@ -25,7 +25,7 @@ class PromotionApiTest : ApiTestSupport() {
         val memberId = readyMember()
         val couponId = awaitCoupons(memberId, 1).first()
 
-        val rentalId = postJson("/api/v1/rentals", """{"deviceId":${registerDevice()},"couponId":$couponId}""", memberId).read("$.rentalId").toLong()
+        val rentalId = rent(memberId, registerDevice(), couponId)
         assertThat(couponStatus(couponId)).isEqualTo("RESERVED")
         clock.advance(Duration.ofMinutes(10).plusSeconds(30)) // 1,000 + 11분 × 150 = 2,650
         returnDevice(memberId, rentalId).andExpect {
@@ -44,7 +44,7 @@ class PromotionApiTest : ApiTestSupport() {
         val memberId = readyMember()
         val couponId = registerCoupon(memberId, "free5000").read("$.couponId").toLong()
 
-        val rentalId = postJson("/api/v1/rentals", """{"deviceId":${registerDevice()},"couponId":$couponId}""", memberId).read("$.rentalId").toLong()
+        val rentalId = rent(memberId, registerDevice(), couponId)
         returnDevice(memberId, rentalId).andExpect { jsonPath("$.fare.total") { value(0) } }
 
         await atMost Duration.ofSeconds(10) untilAsserted { assertThat(paymentStatus(rentalId)).isEqualTo("APPROVED") }
@@ -57,7 +57,7 @@ class PromotionApiTest : ApiTestSupport() {
         val memberId = readyMember()
         val couponId = registerCoupon(memberId, "OVER10K").read("$.couponId").toLong()
 
-        val rentalId = postJson("/api/v1/rentals", """{"deviceId":${registerDevice()},"couponId":$couponId}""", memberId).read("$.rentalId").toLong()
+        val rentalId = rent(memberId, registerDevice(), couponId)
         returnDevice(memberId, rentalId).andExpect { jsonPath("$.fare.discount") { value(0) } }
 
         assertThat(couponStatus(couponId)).isEqualTo("AVAILABLE")
@@ -85,7 +85,7 @@ class PromotionApiTest : ApiTestSupport() {
         postJson("/api/v1/rentals", """{"deviceId":${registerDevice("WHIK-0001")},"couponId":$couponId}""", other)
             .andExpect { jsonPath("$.code") { value("COUPON_NOT_FOUND") } }
 
-        val rentalId = postJson("/api/v1/rentals", """{"deviceId":${registerDevice("WHIK-0002")},"couponId":$couponId}""", memberId).read("$.rentalId").toLong()
+        val rentalId = rent(memberId, registerDevice("WHIK-0002"), couponId)
         returnDevice(memberId, rentalId)
         awaitAsyncDone()
         jdbc.update("update rentals set status = 'PAID' where id = ?", rentalId) // 결제 결과와 무관하게 다음 대여를 할 수 있게

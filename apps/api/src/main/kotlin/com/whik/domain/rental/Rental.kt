@@ -21,8 +21,8 @@ import java.time.Instant
  * 대여 한 건.
  *
  * ```
- * ACTIVE → ENDED (반납, 요금 확정) → PAID
- *                                  → PAYMENT_FAILED → PAID (재결제)
+ * UNLOCKING (잠금 해제 대기) → ACTIVE (기기가 잠금 해제 응답, 과금 시작) → ENDED (반납, 요금 확정) → PAID
+ *                           → CANCELED (응답 없음·실패, 요금 없음)                              → PAYMENT_FAILED → PAID (재결제)
  * ```
  */
 @Entity
@@ -31,7 +31,7 @@ class Rental private constructor(
     memberId: Long,
     deviceId: Long,
     farePolicyId: Long,
-    startedAt: Instant,
+    requestedAt: Instant,
     startPosition: GeoPoint,
 ) {
     @Id
@@ -53,11 +53,16 @@ class Rental private constructor(
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    var status: RentalStatus = RentalStatus.ACTIVE
+    var status: RentalStatus = RentalStatus.UNLOCKING
         protected set
 
+    /** 대여를 요청한 시각 */
     @Column(nullable = false, updatable = false)
-    var startedAt: Instant = startedAt
+    var requestedAt: Instant = requestedAt
+        protected set
+
+    /** 기기가 잠금 해제를 응답한 시각. 과금은 여기서 시작한다. 잠금 해제 전에는 null */
+    var startedAt: Instant? = null
         protected set
 
     var endedAt: Instant? = null
@@ -91,6 +96,28 @@ class Rental private constructor(
         if (!isOwnedBy(memberId)) throw WhikException(ErrorCode.RENTAL_NOT_FOUND)
     }
 
+    /** 반납은 탈 수 있는 상태(ACTIVE)에서만. 잠금 해제 대기·반납 끝난 대여는 거절한다 */
+    fun ensureActive() {
+        if (status != RentalStatus.ACTIVE) throw WhikException(ErrorCode.RENTAL_NOT_ACTIVE)
+    }
+
+    /** 과금 시작 시각 (탈 수 있게 된 뒤에만 있다) */
+    fun rideStartedAt(): Instant = checkNotNull(startedAt) { "잠금 해제 전 대여다" }
+
+    /** 기기가 잠금 해제를 응답했다. 과금이 시작된다 */
+    fun activate(at: Instant) {
+        check(status == RentalStatus.UNLOCKING) { "잠금 해제 대기 상태가 아니다: $status" }
+        status = RentalStatus.ACTIVE
+        startedAt = at
+    }
+
+    /** 잠금 해제 실패·응답 없음. 요금 없이 끝낸다 */
+    fun cancel(at: Instant) {
+        check(status == RentalStatus.UNLOCKING) { "잠금 해제 대기 상태가 아니다: $status" }
+        status = RentalStatus.CANCELED
+        endedAt = at
+    }
+
     /** 반납: 요금을 확정하고, 결제를 시작하라는 이벤트를 돌려준다. */
     fun end(
         memberId: Long,
@@ -99,12 +126,12 @@ class Rental private constructor(
         fare: Fare,
     ): RentalEnded {
         ensureOwnedBy(memberId)
-        if (status != RentalStatus.ACTIVE) throw WhikException(ErrorCode.RENTAL_NOT_ACTIVE)
+        ensureActive()
         this.status = RentalStatus.ENDED
         this.endedAt = endedAt
         this.endPosition = position
         this.fare = fare
-        return RentalEnded(id, this.memberId, fare.total)
+        return RentalEnded(id, this.memberId, deviceId, fare.total)
     }
 
     /** 결제할 금액 (반납해서 요금이 확정된 뒤에만) */
@@ -128,8 +155,8 @@ class Rental private constructor(
             memberId: Long,
             deviceId: Long,
             farePolicyId: Long,
-            at: Instant,
+            requestedAt: Instant,
             position: GeoPoint,
-        ): Rental = Rental(memberId, deviceId, farePolicyId, at, position)
+        ): Rental = Rental(memberId, deviceId, farePolicyId, requestedAt, position)
     }
 }

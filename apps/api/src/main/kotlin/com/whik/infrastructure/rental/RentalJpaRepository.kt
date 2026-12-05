@@ -5,8 +5,8 @@ import com.whik.domain.rental.RentalStatus
 import org.springframework.data.jpa.repository.JpaRepository
 
 interface RentalJpaRepository : JpaRepository<Rental, Long> {
-    fun existsByMemberIdAndStatus(
+    fun existsByMemberIdAndStatusIn(
         memberId: Long,
-        status: RentalStatus,
+        statuses: Collection<RentalStatus>,
     ): Boolean
 }

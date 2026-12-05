@@ -33,6 +33,11 @@ class DeviceRequest private constructor() {
         }
     }
 
+    /** 기기 명령 응답. success=false면 기기가 실행에 실패했다 */
+    data class Ack(
+        @field:NotNull val success: Boolean?,
+    )
+
     data class ReportLocation(
         @field:NotNull @field:DecimalMin("-90") @field:DecimalMax("90") val latitude: Double?,
         @field:NotNull @field:DecimalMin("-180") @field:DecimalMax("180") val longitude: Double?,

@@ -11,6 +11,9 @@ whik:
   payment:
     scheduling:
       enabled: false
+  command:
+    scheduling:
+      enabled: false
   pg:
     toss:
       secret-key: test_sk_dummy

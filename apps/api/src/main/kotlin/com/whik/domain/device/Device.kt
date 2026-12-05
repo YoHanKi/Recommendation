@@ -57,11 +57,17 @@ class Device private constructor(
     var lastReportedAt: Instant? = null
         protected set
 
+    /** 기기에 내려 둔 최고 속도 제한 (km/h). null이면 제한 없음. 감속 구역 판정 결과가 바뀔 때만 명령을 보낸다 */
+    var speedLimitKmh: Int? = null
+        protected set
+
     @Column(nullable = false, updatable = false)
     var registeredAt: Instant = registeredAt
         protected set
 
     fun isRentable(): Boolean = status == DeviceStatus.AVAILABLE
+
+    fun isInUse(): Boolean = status == DeviceStatus.IN_USE
 
     fun startRental() {
         if (!isRentable()) throw WhikException(ErrorCode.DEVICE_NOT_RENTABLE)
@@ -72,6 +78,24 @@ class Device private constructor(
         check(status == DeviceStatus.IN_USE) { "대여 중인 기기가 아니다: $status" }
         this.position = position
         status = statusFor(batteryLevel)
+    }
+
+    /** 잠금 해제 실패·응답 없음으로 대여가 취소됐다. 자리는 그대로, 다시 대여할 수 있게 된다 */
+    fun cancelRental() {
+        check(status == DeviceStatus.IN_USE) { "대여 중인 기기가 아니다: $status" }
+        status = statusFor(batteryLevel)
+    }
+
+    /** 잠금 실패·응답 없음. 대여 목록에서 빼고 점검을 기다린다. 이미 다시 대여 중이면 건드리지 않는다 */
+    fun markNeedsInspection() {
+        if (status == DeviceStatus.AVAILABLE || status == DeviceStatus.LOW_BATTERY) status = DeviceStatus.MAINTENANCE
+    }
+
+    /** 원하는 제한 속도가 지금 내려 둔 값과 다르면 바꾸고 true (명령을 보내야 한다) */
+    fun changeSpeedLimit(desiredKmh: Int?): Boolean {
+        if (speedLimitKmh == desiredKmh) return false
+        speedLimitKmh = desiredKmh
+        return true
     }
 
     /**

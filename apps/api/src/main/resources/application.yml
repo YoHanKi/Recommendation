@@ -61,6 +61,11 @@ whik:
       enabled: true
       missed-payment-delay: 60s
       reconcile-delay: 60s
+  # 응답 없는 기기 명령 처리 (잠금 해제 대기 15초보다 짧게)
+  command:
+    scheduling:
+      enabled: true
+      timeout-check-delay: 5s
 
 # PG별 서킷 브레이커. 기본값만 잡아 둔 상태이며 값은 실측으로 조정한다.
 resilience4j:

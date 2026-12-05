@@ -10,7 +10,9 @@ interface RentalApiSpec {
     @Operation(
         summary = "대여 시작",
         description = "대여 자격(이용 가능한 회원, 만 16세 이상, 유효한 면허, 카드, 미납 없음, 진행 중 대여 없음)을 확인하고 기기를 대여한다. " +
-            "그 시점의 요금 정책이 대여에 고정된다. couponId를 주면 쿠폰이 이 대여에 묶이고 반납 때 할인된다.",
+            "그 시점의 요금 정책이 대여에 고정된다. couponId를 주면 쿠폰이 이 대여에 묶이고 반납 때 할인된다. " +
+                "대여는 UNLOCKING으로 시작하고 기기가 잠금 해제를 응답하면 ACTIVE가 되어 과금이 시작된다. 15초 안에 응답이 없으면 CANCELED(요금 없음). " +
+                "앱은 대여 내역 조회로 상태를 확인한다.",
     )
     @ApiResponse(responseCode = "201", description = "대여됨")
     @ApiResponse(responseCode = "401", description = "MEMBER_ID_HEADER_MISSING")

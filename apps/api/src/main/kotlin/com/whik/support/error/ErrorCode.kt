@@ -37,6 +37,10 @@ enum class ErrorCode(
     RENTAL_NOT_ACTIVE(HttpStatus.CONFLICT, "이미 반납한 대여입니다"),
     FARE_POLICY_NOT_FOUND(HttpStatus.INTERNAL_SERVER_ERROR, "요금 정책을 찾을 수 없습니다"),
 
+    // 기기 명령
+    COMMAND_NOT_FOUND(HttpStatus.NOT_FOUND, "명령을 찾을 수 없습니다"),
+    COMMAND_EXPIRED(HttpStatus.CONFLICT, "응답 시간이 지난 명령입니다"),
+
     // 지오펜스
     ZONE_NOT_FOUND(HttpStatus.NOT_FOUND, "구역을 찾을 수 없습니다"),
     RETURN_OUTSIDE_SERVICE_AREA(HttpStatus.CONFLICT, "운영 구역 밖에서는 반납할 수 없습니다"),
