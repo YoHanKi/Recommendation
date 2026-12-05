@@ -13,6 +13,8 @@ class RentalRepositoryAdapter(
 
     override fun findById(id: Long): Rental? = jpa.findById(id).orElse(null)
 
+    override fun findActiveByDeviceId(deviceId: Long): Rental? = jpa.findFirstByDeviceIdAndStatus(deviceId, RentalStatus.ACTIVE)
+
     override fun existsByMemberIdAndStatusIn(
         memberId: Long,
         statuses: Collection<RentalStatus>,

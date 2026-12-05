@@ -122,6 +122,11 @@ class DeviceCommand private constructor(
             at: Instant,
         ): DeviceCommand = DeviceCommand(deviceId, rentalId, CommandType.LOCK, null, at, at.plus(DEFAULT_TIMEOUT))
 
+        fun warn(
+            deviceId: Long,
+            at: Instant,
+        ): DeviceCommand = DeviceCommand(deviceId, null, CommandType.WARN, null, at, at.plus(DEFAULT_TIMEOUT))
+
         fun speedLimit(
             deviceId: Long,
             speedLimitKmh: Int?,

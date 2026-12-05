@@ -63,7 +63,7 @@ object CommandCompletion {
                 reservedCoupon?.release()
             }
             CommandType.LOCK -> device.markNeedsInspection()
-            CommandType.SET_SPEED_LIMIT -> Unit
+            CommandType.SET_SPEED_LIMIT, CommandType.WARN -> Unit
         }
     }
 }
