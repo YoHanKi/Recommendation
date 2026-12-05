@@ -29,7 +29,7 @@ class RentalResult private constructor() {
                     startedAt = rental.startedAt,
                     endedAt = rental.endedAt,
                     endReason = rental.endReason?.name,
-                    fare = rental.fare?.let { Fare(it.unlockFee, it.rideFee, it.nightSurcharge, it.discount, it.total) },
+                    fare = rental.fare?.let { Fare(it.unlockFee, it.rideFee, it.nightSurcharge, it.passDiscount, it.discount, it.total) },
                     payment = payment,
                 )
         }
@@ -40,6 +40,7 @@ class RentalResult private constructor() {
         val unlockFee: Long,
         val rideFee: Long,
         val nightSurcharge: Long,
+        val passDiscount: Long,
         val discount: Long,
         val total: Long,
     )

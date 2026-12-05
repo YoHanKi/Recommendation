@@ -91,4 +91,16 @@ class CouponRedemptionTest {
 
         assertThatThrownBy { coupon.reserve(2L, 10L, now) }.extracting("errorCode").isEqualTo(ErrorCode.COUPON_NOT_FOUND)
     }
+
+    @Test
+    fun `이용권이 이미 깎은 항목은 쿠폰이 다시 깎지 않는다`() {
+        val passCovered = com.whik.domain.pricing.ItemDiscount(unlock = 1000, ride = 300)
+        val afterPass = fare.withPassDiscount(passCovered.total)
+
+        assertThat(CouponRedemption.discountFor(policy(DiscountType.FREE_UNLOCK), afterPass, farePolicy, passCovered)).isZero()
+        // 주행 1,650 중 300은 이용권이 깎았으니 남은 1,350까지만
+        assertThat(CouponRedemption.discountFor(policy(DiscountType.FREE_RIDE_MINUTES, 60), afterPass, farePolicy, passCovered)).isEqualTo(1350)
+        // 정액·정률은 이용권 할인 뒤 남은 금액(2,980 - 1,300 = 1,680) 기준
+        assertThat(CouponRedemption.discountFor(policy(DiscountType.FIXED_AMOUNT, 5000), afterPass, farePolicy, passCovered)).isEqualTo(1680)
+    }
 }

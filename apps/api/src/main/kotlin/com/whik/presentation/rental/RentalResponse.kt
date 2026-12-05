@@ -28,16 +28,17 @@ class RentalResponse private constructor() {
         }
     }
 
-    /** @property discount 쿠폰 할인액. total = 잠금 해제 + 주행 + 야간 할증 − 할인 */
+    /** @property passDiscount 이용권 할인, discount 쿠폰 할인. total = 잠금 해제 + 주행 + 야간 할증 − 이용권 할인 − 쿠폰 할인 */
     data class Fare(
         val unlockFee: Long,
         val rideFee: Long,
         val nightSurcharge: Long,
+        val passDiscount: Long,
         val discount: Long,
         val total: Long,
     ) {
         companion object {
-            fun from(f: RentalResult.Fare): Fare = Fare(f.unlockFee, f.rideFee, f.nightSurcharge, f.discount, f.total)
+            fun from(f: RentalResult.Fare): Fare = Fare(f.unlockFee, f.rideFee, f.nightSurcharge, f.passDiscount, f.discount, f.total)
         }
     }
 

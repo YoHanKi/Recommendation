@@ -150,8 +150,8 @@ class PaymentApiTest : ApiTestSupport() {
         val endedAt = Timestamp.from(clock.instant().minus(Duration.ofMinutes(2)))
         jdbc.update(
             """insert into rentals (member_id, device_id, fare_policy_id, status, requested_at, started_at, ended_at, start_latitude, start_longitude,
-               end_latitude, end_longitude, fare_unlock_fee, fare_ride_fee, fare_night_surcharge, fare_discount, fare_total)
-               values (?, ?, ?, 'ENDED', ?, ?, ?, 37.5, 127.0, 37.5, 127.0, 1000, 150, 0, 0, 1150)""",
+               end_latitude, end_longitude, fare_unlock_fee, fare_ride_fee, fare_night_surcharge, fare_discount, fare_pass_discount, fare_total)
+               values (?, ?, ?, 'ENDED', ?, ?, ?, 37.5, 127.0, 37.5, 127.0, 1000, 150, 0, 0, 0, 1150)""",
             memberId, deviceId, policyId, endedAt, endedAt, endedAt,
         )
         val rentalId = jdbc.queryForObject("select id from rentals", Long::class.java)!!

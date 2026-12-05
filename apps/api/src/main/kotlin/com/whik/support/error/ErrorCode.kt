@@ -68,6 +68,10 @@ enum class ErrorCode(
     COUPON_NOT_USABLE(HttpStatus.CONFLICT, "사용할 수 없는 쿠폰입니다 (만료, 사용함, 다른 대여에 사용 중)"),
     INVALID_REFERRAL_CODE(HttpStatus.BAD_REQUEST, "초대 코드를 확인해 주세요"),
 
+    // 이용권
+    PASS_PRODUCT_NOT_FOUND(HttpStatus.NOT_FOUND, "이용권 상품을 찾을 수 없습니다"),
+    PASS_ALREADY_ACTIVE(HttpStatus.CONFLICT, "이미 사용 중인 이용권이 있습니다"),
+
     // 카드·PG
     PAYMENT_METHOD_REGISTRATION_NOT_FOUND(HttpStatus.NOT_FOUND, "카드 등록 요청을 찾을 수 없습니다"),
     PAYMENT_METHOD_NOT_FOUND(HttpStatus.NOT_FOUND, "카드를 찾을 수 없습니다"),
