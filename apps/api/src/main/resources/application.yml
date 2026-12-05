@@ -71,6 +71,11 @@ whik:
     scheduling:
       enabled: true
       generate-delay: 60s
+  # 예약 만료 (예약 10분)
+  reservation:
+    scheduling:
+      enabled: true
+      expire-delay: 30s
   # 자동 이용 정지 기준 (가정값): window 안에 위반 threshold회 이상이면 suspension 동안 정지
   penalty:
     window: 90d

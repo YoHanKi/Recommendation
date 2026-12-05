@@ -40,4 +40,13 @@ class FarePolicy(
     @Column(nullable = false, updatable = false)
     var effectiveFrom: Instant = effectiveFrom
         protected set
+
+    /** 일시정지 중 분당 요금 비율 (%). 정지 시작 후 [maxPauseMinutes]분까지만 적용 */
+    @Column(nullable = false, updatable = false)
+    var pauseFeePercent: Int = 50
+        protected set
+
+    @Column(nullable = false, updatable = false)
+    var maxPauseMinutes: Int = 15
+        protected set
 }

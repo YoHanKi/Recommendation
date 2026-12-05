@@ -28,6 +28,10 @@ class RentalRequest private constructor() {
         override fun toString(): String = "RentalRequest.ReportFault(category=$category, description=****)"
     }
 
+    data class Reserve(
+        @field:NotNull val deviceId: Long?,
+    )
+
     /** 반납 위치는 앱이 기기 옆에서 보낸다. 기기 보고 위치와 대조하는 일은 지오펜스 기능(MVP 이후)에서 한다. */
     data class Return(
         @field:NotNull @field:DecimalMin("-90") @field:DecimalMax("90") val latitude: Double?,

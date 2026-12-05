@@ -1,6 +1,7 @@
 package com.whik.presentation.rental
 
 import com.whik.application.rental.RentalResult
+import com.whik.application.rental.ReservationResult
 import java.time.Instant
 
 /** 대여 API 응답 */
@@ -47,6 +48,18 @@ class RentalResponse private constructor() {
     ) {
         companion object {
             fun from(p: RentalResult.Payment): Payment = Payment(p.paymentId, p.status, p.amount)
+        }
+    }
+
+    data class Reservation(
+        val reservationId: Long,
+        val deviceId: Long,
+        val status: String,
+        val reservedAt: Instant,
+        val expiresAt: Instant,
+    ) {
+        companion object {
+            fun from(r: ReservationResult.Detail): Reservation = Reservation(r.reservationId, r.deviceId, r.status, r.reservedAt, r.expiresAt)
         }
     }
 }

@@ -38,7 +38,10 @@ enum class ErrorCode(
     UNPAID_RENTAL_EXISTS(HttpStatus.FORBIDDEN, "미납 요금을 먼저 결제해야 합니다"),
     ACTIVE_RENTAL_EXISTS(HttpStatus.CONFLICT, "이미 이용 중인 대여가 있습니다"),
     RENTAL_NOT_FOUND(HttpStatus.NOT_FOUND, "대여를 찾을 수 없습니다"),
-    RENTAL_NOT_ACTIVE(HttpStatus.CONFLICT, "이미 반납한 대여입니다"),
+    RENTAL_NOT_ACTIVE(HttpStatus.CONFLICT, "이용 중인 대여가 아닙니다"),
+    RENTAL_NOT_PAUSED(HttpStatus.CONFLICT, "일시정지 중인 대여가 아닙니다"),
+    RESERVATION_EXISTS(HttpStatus.CONFLICT, "이미 예약한 기기가 있습니다. 예약을 취소하고 다시 시도해 주세요"),
+    RESERVATION_NOT_FOUND(HttpStatus.NOT_FOUND, "예약을 찾을 수 없습니다"),
     FARE_POLICY_NOT_FOUND(HttpStatus.INTERNAL_SERVER_ERROR, "요금 정책을 찾을 수 없습니다"),
 
     // 기기 명령

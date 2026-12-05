@@ -100,9 +100,32 @@ class Rental private constructor(
         if (!isOwnedBy(memberId)) throw WhikException(ErrorCode.RENTAL_NOT_FOUND)
     }
 
-    /** 반납은 탈 수 있는 상태(ACTIVE)에서만. 잠금 해제 대기·반납 끝난 대여는 거절한다 */
+    /** 반납·고장 신고는 타는 중(ACTIVE)이거나 일시정지(PAUSED)일 때만. 잠금 해제 대기·끝난 대여는 거절한다 */
     fun ensureActive() {
+        if (status != RentalStatus.ACTIVE && status != RentalStatus.PAUSED) throw WhikException(ErrorCode.RENTAL_NOT_ACTIVE)
+    }
+
+    /** 일시정지: 정지 구간을 열어 돌려준다 (저장은 application) */
+    fun pause(
+        memberId: Long,
+        at: Instant,
+    ): RentalPause {
+        ensureOwnedBy(memberId)
         if (status != RentalStatus.ACTIVE) throw WhikException(ErrorCode.RENTAL_NOT_ACTIVE)
+        status = RentalStatus.PAUSED
+        return RentalPause.start(id, at)
+    }
+
+    /** 다시 타기: 열린 정지 구간을 닫는다 */
+    fun resume(
+        memberId: Long,
+        openPause: RentalPause?,
+        at: Instant,
+    ) {
+        ensureOwnedBy(memberId)
+        if (status != RentalStatus.PAUSED) throw WhikException(ErrorCode.RENTAL_NOT_PAUSED)
+        openPause?.end(at)
+        status = RentalStatus.ACTIVE
     }
 
     /** 과금 시작 시각 (탈 수 있게 된 뒤에만 있다) */

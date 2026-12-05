@@ -49,4 +49,25 @@ class FareCalculatorTest {
         // 3분 × 155원 × 15% = 69.75원 → 69원
         assertThat(fare.nightSurcharge).isEqualTo(69)
     }
+
+    @Test
+    fun `일시정지 구간은 정지 시작 후 15분까지만 절반 요금이다`() {
+        // 12:00 시작, 12:05~12:25 정지(20분), 12:30 반납 → 30분 중 15분(12:05~12:19)은 50%
+        val pause = PauseWindow(kst("2026-12-05T12:05:00"), kst("2026-12-05T12:25:00"))
+
+        val fare = FareCalculator.calculate(policy, kst("2026-12-05T12:00:00"), kst("2026-12-05T12:30:00"), listOf(pause))
+
+        assertThat(fare.rideFee).isEqualTo(15 * 75 + 15 * 150L)
+    }
+
+    @Test
+    fun `정지가 야간이면 할증도 절반 요금 기준이다`() {
+        // 22:00~22:10 전부 정지: 10분 × 75원 = 750원, 할증 20% = 150원
+        val pause = PauseWindow(kst("2026-12-05T22:00:00"), kst("2026-12-05T22:10:00"))
+
+        val fare = FareCalculator.calculate(policy, kst("2026-12-05T22:00:00"), kst("2026-12-05T22:10:00"), listOf(pause))
+
+        assertThat(fare.rideFee).isEqualTo(750)
+        assertThat(fare.nightSurcharge).isEqualTo(150)
+    }
 }

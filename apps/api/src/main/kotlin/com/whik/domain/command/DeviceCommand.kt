@@ -122,6 +122,12 @@ class DeviceCommand private constructor(
             at: Instant,
         ): DeviceCommand = DeviceCommand(deviceId, rentalId, CommandType.LOCK, null, at, at.plus(DEFAULT_TIMEOUT))
 
+        fun resume(
+            deviceId: Long,
+            rentalId: Long,
+            at: Instant,
+        ): DeviceCommand = DeviceCommand(deviceId, rentalId, CommandType.RESUME, null, at, at.plus(UNLOCK_TIMEOUT))
+
         fun warn(
             deviceId: Long,
             at: Instant,

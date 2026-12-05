@@ -79,6 +79,23 @@ class Device private constructor(
         status = DeviceStatus.IN_USE
     }
 
+    /** 예약: 다른 사람이 빌리지 못하게 잡아 둔다 */
+    fun reserve() {
+        if (!isRentable()) throw WhikException(ErrorCode.DEVICE_NOT_RENTABLE)
+        status = DeviceStatus.RESERVED
+    }
+
+    /** 예약한 회원이 빌린다 */
+    fun startReservedRental() {
+        check(status == DeviceStatus.RESERVED) { "예약된 기기가 아니다: $status" }
+        status = DeviceStatus.IN_USE
+    }
+
+    /** 예약 취소·만료 */
+    fun releaseReservation() {
+        if (status == DeviceStatus.RESERVED) status = statusFor(batteryLevel)
+    }
+
     fun endRental(
         position: GeoPoint,
         at: Instant,
