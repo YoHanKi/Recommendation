@@ -13,6 +13,7 @@ enum class ErrorCode(
     INVALID_REQUEST(HttpStatus.BAD_REQUEST, "요청 형식이 올바르지 않습니다"),
     MEMBER_ID_HEADER_MISSING(HttpStatus.UNAUTHORIZED, "회원 정보가 없습니다"),
     DUPLICATE_REQUEST(HttpStatus.CONFLICT, "이미 처리된 요청입니다"),
+    CONCURRENT_UPDATE(HttpStatus.CONFLICT, "다른 요청이 먼저 처리했습니다. 상태를 다시 확인해 주세요"),
 
     // 회원·본인인증
     MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND, "회원을 찾을 수 없습니다"),

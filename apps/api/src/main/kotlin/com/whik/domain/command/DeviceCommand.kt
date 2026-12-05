@@ -10,6 +10,7 @@ import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
 import jakarta.persistence.Table
+import jakarta.persistence.Version
 import java.time.Duration
 import java.time.Instant
 
@@ -64,6 +65,11 @@ class DeviceCommand private constructor(
 
     @Column(nullable = false, updatable = false)
     var expiresAt: Instant = expiresAt
+        protected set
+
+    /** 낙관적 락. 기기 응답과 시간 초과 배치가 동시에 처리하면 나중 커밋이 실패한다 (결과가 커밋 순서에 따라 덮어써지지 않게) */
+    @Version
+    var version: Long = 0L
         protected set
 
     fun isDeliverableAt(at: Instant): Boolean = status.isOpen() && at.isBefore(expiresAt)

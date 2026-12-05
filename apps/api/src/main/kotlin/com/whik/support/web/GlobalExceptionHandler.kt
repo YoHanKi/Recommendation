@@ -4,6 +4,7 @@ import com.whik.support.error.ErrorCode
 import com.whik.support.error.WhikException
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.dao.OptimisticLockingFailureException
 import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.web.bind.MethodArgumentNotValidException
@@ -37,6 +38,14 @@ class GlobalExceptionHandler {
     fun handle(e: DataIntegrityViolationException): ResponseEntity<ErrorResponse> {
         log.warn("무결성 제약 위반: {}", e.javaClass.simpleName)
         val code = ErrorCode.DUPLICATE_REQUEST
+        return ResponseEntity.status(code.status).body(ErrorResponse(code.name, code.message))
+    }
+
+    /** 같은 행을 두 요청이 동시에 바꾸면 @Version이 나중 커밋을 막는다 (결제 시작, 기기 명령 결과) */
+    @ExceptionHandler(OptimisticLockingFailureException::class)
+    fun handle(e: OptimisticLockingFailureException): ResponseEntity<ErrorResponse> {
+        log.info("동시 수정 충돌: {}", e.javaClass.simpleName)
+        val code = ErrorCode.CONCURRENT_UPDATE
         return ResponseEntity.status(code.status).body(ErrorResponse(code.name, code.message))
     }
 
