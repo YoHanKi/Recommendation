@@ -7,8 +7,14 @@ import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration.options
 import com.jayway.jsonpath.JsonPath
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
+import org.awaitility.kotlin.atMost
+import org.awaitility.kotlin.await
+import org.awaitility.kotlin.until
 import org.junit.jupiter.api.BeforeEach
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
+import java.time.Duration
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
@@ -42,8 +48,14 @@ abstract class ApiTestSupport {
     @Autowired
     lateinit var circuitBreakerRegistry: CircuitBreakerRegistry
 
+    @Autowired
+    @Qualifier("applicationTaskExecutor")
+    lateinit var taskExecutor: ThreadPoolTaskExecutor
+
     @BeforeEach
     fun resetState() {
+        // 앞 테스트의 반납이 시작한 비동기 결제가 끝나기 전에 TRUNCATE하면 교착이 난다. 비동기 작업이 끝날 때까지 기다린다.
+        await atMost Duration.ofSeconds(30) until { taskExecutor.activeCount == 0 && taskExecutor.threadPoolExecutor.queue.isEmpty() }
         val tables =
             jdbc.queryForList(
                 "select tablename from pg_tables where schemaname = 'public' and tablename not in (${KEEP_TABLES.joinToString { "'$it'" }})",

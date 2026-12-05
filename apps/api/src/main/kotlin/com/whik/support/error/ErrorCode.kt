@@ -43,4 +43,10 @@ enum class ErrorCode(
     PG_DECLINED(HttpStatus.UNPROCESSABLE_CONTENT, "결제사가 요청을 거절했습니다"),
     PG_RESULT_UNKNOWN(HttpStatus.SERVICE_UNAVAILABLE, "결제사 처리 결과를 확인하지 못했습니다. 잠시 후 다시 확인해 주세요"),
     PG_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "결제사에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요"),
+
+    // 결제
+    PAYMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "결제를 찾을 수 없습니다"),
+    PAYMENT_NOT_RETRYABLE(HttpStatus.CONFLICT, "다시 결제할 수 있는 상태가 아닙니다"),
+    PAYMENT_NOT_CANCELABLE(HttpStatus.CONFLICT, "취소할 수 있는 상태가 아닙니다"),
+    CANCEL_AMOUNT_EXCEEDED(HttpStatus.BAD_REQUEST, "취소 금액이 남은 결제 금액을 넘습니다"),
 }

@@ -107,13 +107,19 @@ class Rental private constructor(
         return RentalEnded(id, this.memberId, fare.total)
     }
 
+    /** 결제할 금액 (반납해서 요금이 확정된 뒤에만) */
+    fun payableAmount(): Long = checkNotNull(fare) { "요금이 확정되지 않은 대여다" }.total
+
+    /** 같은 결과를 두 번 반영해도 된다 (결제 이벤트와 누락 스캔이 겹칠 수 있다). */
     fun markPaid() {
+        if (status == RentalStatus.PAID) return
         check(status == RentalStatus.ENDED || status == RentalStatus.PAYMENT_FAILED) { "결제 대기 상태가 아니다: $status" }
         status = RentalStatus.PAID
     }
 
     fun markPaymentFailed() {
-        check(status == RentalStatus.ENDED || status == RentalStatus.PAYMENT_FAILED) { "결제 대기 상태가 아니다: $status" }
+        if (status == RentalStatus.PAYMENT_FAILED) return
+        check(status == RentalStatus.ENDED) { "결제 대기 상태가 아니다: $status" }
         status = RentalStatus.PAYMENT_FAILED
     }
 

@@ -7,9 +7,23 @@ whik:
       v1: tWePm7/WorgFNTptZdKsZ5Ky/nUSGlssguAFtUAK7SM=
       v2: 240sMQfj54V17Du2smR0V63K4WQet0PIXIKjPxi6wNw=
     blind-index-key: UTEVdM7TeWumYiV4UCB25JHPNYPc9c3DOWgfUW4g7eQ=
+  # 배치는 테스트가 서비스 메서드를 직접 불러서 시험한다
+  payment:
+    scheduling:
+      enabled: false
   pg:
     toss:
       secret-key: test_sk_dummy
     easypay:
       mall-id: T0000001
       secret-key: easypay-test-secret
+spring:
+  cloud:
+    openfeign:
+      client:
+        config:
+          # 응답 시간 초과(결과 모름)를 빨리 재현하려고 줄인다
+          toss-payments:
+            read-timeout: 1000
+          easypay:
+            read-timeout: 1000

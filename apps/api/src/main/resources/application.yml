@@ -9,6 +9,12 @@ spring:
       ddl-auto: validate
   flyway:
     locations: classpath:db/migration
+  task:
+    execution:
+      # 반납 후 결제(@Async)가 PG 응답을 기다리는 중에 종료되면, 응답을 받을 때까지 기다린다 (PG 응답 대기 30초 + 여유)
+      shutdown:
+        await-termination: true
+        await-termination-period: 40s
   cloud:
     openfeign:
       client:
@@ -45,6 +51,11 @@ whik:
   payment:
     # 새 카드를 등록할 PG. 빌링키는 발급한 PG에서만 쓸 수 있으므로 이미 등록된 카드에는 영향이 없다
     default-pg: TOSS_PAYMENTS
+    # 결제 안전망 배치: 누락된 반납 결제, 결과 모름(UNKNOWN) 대사
+    scheduling:
+      enabled: true
+      missed-payment-delay: 60s
+      reconcile-delay: 60s
 
 # PG별 서킷 브레이커. 기본값만 잡아 둔 상태이며 값은 실측으로 조정한다.
 resilience4j:
