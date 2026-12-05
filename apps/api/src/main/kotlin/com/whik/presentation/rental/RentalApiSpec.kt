@@ -10,7 +10,7 @@ interface RentalApiSpec {
     @Operation(
         summary = "대여 시작",
         description = "대여 자격(이용 가능한 회원, 만 16세 이상, 유효한 면허, 카드, 미납 없음, 진행 중 대여 없음)을 확인하고 기기를 대여한다. " +
-            "그 시점의 요금 정책이 대여에 고정된다.",
+            "그 시점의 요금 정책이 대여에 고정된다. couponId를 주면 쿠폰이 이 대여에 묶이고 반납 때 할인된다.",
     )
     @ApiResponse(responseCode = "201", description = "대여됨")
     @ApiResponse(responseCode = "401", description = "MEMBER_ID_HEADER_MISSING")
@@ -18,8 +18,8 @@ interface RentalApiSpec {
         responseCode = "403",
         description = "MEMBER_NOT_ACTIVE, UNDER_AGE, LICENSE_REQUIRED, PAYMENT_METHOD_REQUIRED, UNPAID_RENTAL_EXISTS",
     )
-    @ApiResponse(responseCode = "404", description = "DEVICE_NOT_FOUND")
-    @ApiResponse(responseCode = "409", description = "DEVICE_NOT_RENTABLE, ACTIVE_RENTAL_EXISTS")
+    @ApiResponse(responseCode = "404", description = "DEVICE_NOT_FOUND, COUPON_NOT_FOUND")
+    @ApiResponse(responseCode = "409", description = "DEVICE_NOT_RENTABLE, ACTIVE_RENTAL_EXISTS, COUPON_NOT_USABLE")
     fun rent(
         memberId: Long,
         request: RentalRequest.Rent,

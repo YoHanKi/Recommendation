@@ -13,7 +13,7 @@ interface MemberApiSpec {
             "만 16세 이상, 같은 사람(CI)은 한 번만 가입할 수 있다. 개발 환경의 가짜 본인확인기관 토큰 형식: fake:{이름}:{yyyyMMdd}:{휴대폰}",
     )
     @ApiResponse(responseCode = "201", description = "가입됨")
-    @ApiResponse(responseCode = "400", description = "INVALID_REQUEST, IDENTITY_VERIFICATION_FAILED, REQUIRED_TERMS_NOT_AGREED")
+    @ApiResponse(responseCode = "400", description = "INVALID_REQUEST, IDENTITY_VERIFICATION_FAILED, REQUIRED_TERMS_NOT_AGREED, INVALID_REFERRAL_CODE")
     @ApiResponse(responseCode = "403", description = "UNDER_AGE")
     @ApiResponse(responseCode = "409", description = "ALREADY_JOINED")
     fun join(request: MemberRequest.Join): MemberResponse.Detail

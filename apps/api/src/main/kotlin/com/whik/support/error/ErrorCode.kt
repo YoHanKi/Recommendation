@@ -42,6 +42,15 @@ enum class ErrorCode(
     RETURN_OUTSIDE_SERVICE_AREA(HttpStatus.CONFLICT, "운영 구역 밖에서는 반납할 수 없습니다"),
     RETURN_IN_NO_PARKING_ZONE(HttpStatus.CONFLICT, "주차 금지 구역에서는 반납할 수 없습니다"),
 
+    // 쿠폰·초대
+    COUPON_CODE_NOT_FOUND(HttpStatus.NOT_FOUND, "쿠폰 코드를 찾을 수 없습니다"),
+    COUPON_NOT_FOUND(HttpStatus.NOT_FOUND, "쿠폰을 찾을 수 없습니다"),
+    COUPON_NOT_ISSUABLE(HttpStatus.CONFLICT, "지금 받을 수 없는 쿠폰입니다"),
+    COUPON_ISSUE_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "이미 받은 쿠폰입니다"),
+    COUPON_SOLD_OUT(HttpStatus.CONFLICT, "준비된 쿠폰이 모두 소진되었습니다"),
+    COUPON_NOT_USABLE(HttpStatus.CONFLICT, "사용할 수 없는 쿠폰입니다 (만료, 사용함, 다른 대여에 사용 중)"),
+    INVALID_REFERRAL_CODE(HttpStatus.BAD_REQUEST, "초대 코드를 확인해 주세요"),
+
     // 카드·PG
     PAYMENT_METHOD_REGISTRATION_NOT_FOUND(HttpStatus.NOT_FOUND, "카드 등록 요청을 찾을 수 없습니다"),
     PAYMENT_METHOD_NOT_FOUND(HttpStatus.NOT_FOUND, "카드를 찾을 수 없습니다"),

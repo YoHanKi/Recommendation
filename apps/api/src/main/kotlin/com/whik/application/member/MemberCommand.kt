@@ -8,8 +8,9 @@ class MemberCommand private constructor() {
     data class Join(
         val identityToken: String,
         val agreedTerms: Set<String>,
+        val referralCode: String?,
     ) {
-        override fun toString(): String = "MemberCommand.Join(identityToken=****, agreedTerms=$agreedTerms)"
+        override fun toString(): String = "MemberCommand.Join(identityToken=****, agreedTerms=$agreedTerms, referralCode=$referralCode)"
     }
 
     data class RegisterLicense(

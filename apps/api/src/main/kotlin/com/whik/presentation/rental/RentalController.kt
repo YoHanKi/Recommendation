@@ -26,7 +26,7 @@ class RentalController(
     override fun rent(
         @CurrentMemberId memberId: Long,
         @Valid @RequestBody request: RentalRequest.Rent,
-    ): RentalResponse.Detail = RentalResponse.Detail.from(rentService.rent(memberId, request.deviceId!!))
+    ): RentalResponse.Detail = RentalResponse.Detail.from(rentService.rent(memberId, request.deviceId!!, request.couponId))
 
     @PostMapping("/{rentalId}/return")
     override fun returnDevice(

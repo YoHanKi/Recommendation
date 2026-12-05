@@ -11,4 +11,6 @@ class MemberRepositoryAdapter(
     override fun save(member: Member): Member = jpa.save(member)
 
     override fun findById(id: Long): Member? = jpa.findById(id).orElse(null)
+
+    override fun findByReferralCode(referralCode: String): Member? = jpa.findByReferralCode(referralCode)
 }

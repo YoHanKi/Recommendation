@@ -8,6 +8,7 @@ import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
 import jakarta.persistence.Table
+import java.security.SecureRandom
 import java.time.Instant
 
 /**
@@ -19,6 +20,7 @@ import java.time.Instant
 @Table(name = "members")
 class Member private constructor(
     memberKey: String,
+    referralCode: String,
     status: MemberStatus,
     joinedAt: Instant,
 ) {
@@ -29,6 +31,11 @@ class Member private constructor(
 
     @Column(nullable = false, unique = true, updatable = false)
     var memberKey: String = memberKey
+        protected set
+
+    /** 친구 초대 코드 (8자, 헷갈리는 글자 0·O·1·I 제외) */
+    @Column(nullable = false, unique = true, updatable = false)
+    var referralCode: String = referralCode
         protected set
 
     @Enumerated(EnumType.STRING)
@@ -46,9 +53,17 @@ class Member private constructor(
     fun isActive(): Boolean = status == MemberStatus.ACTIVE
 
     companion object {
+        private const val REFERRAL_CODE_LENGTH = 8
+        private const val REFERRAL_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        private val random = SecureRandom()
+
+        /** 초대 코드가 다른 회원과 겹치면 unique 제약이 막는다 (32^8 ≈ 1.1조 가지라 드물다) */
         fun join(
             memberKey: String,
             at: Instant,
-        ): Member = Member(memberKey, MemberStatus.ACTIVE, at)
+        ): Member = Member(memberKey, newReferralCode(), MemberStatus.ACTIVE, at)
+
+        private fun newReferralCode(): String =
+            (1..REFERRAL_CODE_LENGTH).map { REFERRAL_ALPHABET[random.nextInt(REFERRAL_ALPHABET.length)] }.joinToString("")
     }
 }

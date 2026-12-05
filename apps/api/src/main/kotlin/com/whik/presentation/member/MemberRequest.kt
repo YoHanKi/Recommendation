@@ -5,20 +5,23 @@ import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotEmpty
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Pattern
+import jakarta.validation.constraints.Size
 
 /** 회원 API 요청. 개인정보·일회성 인증 값은 toString()에서 가린다 */
 class MemberRequest private constructor() {
     /**
      * @property identityToken 앱이 본인확인기관에서 받은 인증 결과 토큰
      * @property agreedTerms 동의한 약관 종류 (SERVICE, PRIVACY_COLLECTION, LOCATION_BASED_SERVICE, MARKETING)
+     * @property referralCode 초대한 사람의 초대 코드 (선택)
      */
     data class Join(
         @field:NotBlank val identityToken: String,
         @field:NotEmpty val agreedTerms: List<String>,
+        @field:Size(max = 12) val referralCode: String? = null,
     ) {
-        fun toCommand(): MemberCommand.Join = MemberCommand.Join(identityToken, agreedTerms.toSet())
+        fun toCommand(): MemberCommand.Join = MemberCommand.Join(identityToken, agreedTerms.toSet(), referralCode?.takeIf { it.isNotBlank() })
 
-        override fun toString(): String = "MemberRequest.Join(identityToken=****, agreedTerms=$agreedTerms)"
+        override fun toString(): String = "MemberRequest.Join(identityToken=****, agreedTerms=$agreedTerms, referralCode=$referralCode)"
     }
 
     /**

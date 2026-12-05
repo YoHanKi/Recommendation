@@ -6,6 +6,7 @@ import com.whik.domain.identity.IdentityVerificationRepository
 import com.whik.domain.member.MemberRepository
 import com.whik.domain.payment.PaymentMethodRepository
 import com.whik.domain.pricing.FarePolicyRepository
+import com.whik.domain.promotion.CouponRepository
 import com.whik.domain.rental.Rental
 import com.whik.domain.rental.RentalEligibilityPolicy
 import com.whik.domain.rental.RentalRepository
@@ -30,12 +31,15 @@ class RentService(
     private val rentalRepository: RentalRepository,
     private val deviceRepository: DeviceRepository,
     private val farePolicyRepository: FarePolicyRepository,
+    private val couponRepository: CouponRepository,
     private val clock: Clock,
 ) {
+    /** @param couponId 이 대여에 쓸 쿠폰. 대여에 묶여(RESERVED) 반납 때 할인된다 */
     @Transactional
     fun rent(
         memberId: Long,
         deviceId: Long,
+        couponId: Long?,
     ): RentalResult.Detail {
         val now = clock.instant()
         RentalEligibilityPolicy.check(
@@ -52,6 +56,7 @@ class RentService(
         val policy = farePolicyRepository.findEffectiveAt(now) ?: throw WhikException(ErrorCode.FARE_POLICY_NOT_FOUND)
 
         val rental = rentalRepository.save(Rental.start(memberId, deviceId, policy.id, now, device.position))
+        couponId?.let { (couponRepository.findById(it) ?: throw WhikException(ErrorCode.COUPON_NOT_FOUND)).reserve(memberId, rental.id, now) }
         return RentalResult.Detail.of(rental, payment = null)
     }
 }
