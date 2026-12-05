@@ -27,6 +27,16 @@ enum class ErrorCode(
     DEVICE_ALREADY_REGISTERED(HttpStatus.CONFLICT, "이미 등록된 기기입니다"),
     DEVICE_NOT_RENTABLE(HttpStatus.CONFLICT, "지금 대여할 수 없는 기기입니다"),
 
+    // 대여
+    MEMBER_NOT_ACTIVE(HttpStatus.FORBIDDEN, "이용할 수 없는 회원입니다"),
+    LICENSE_REQUIRED(HttpStatus.FORBIDDEN, "유효한 운전면허를 등록해야 합니다"),
+    PAYMENT_METHOD_REQUIRED(HttpStatus.FORBIDDEN, "결제 카드를 등록해야 합니다"),
+    UNPAID_RENTAL_EXISTS(HttpStatus.FORBIDDEN, "미납 요금을 먼저 결제해야 합니다"),
+    ACTIVE_RENTAL_EXISTS(HttpStatus.CONFLICT, "이미 이용 중인 대여가 있습니다"),
+    RENTAL_NOT_FOUND(HttpStatus.NOT_FOUND, "대여를 찾을 수 없습니다"),
+    RENTAL_NOT_ACTIVE(HttpStatus.CONFLICT, "이미 반납한 대여입니다"),
+    FARE_POLICY_NOT_FOUND(HttpStatus.INTERNAL_SERVER_ERROR, "요금 정책을 찾을 수 없습니다"),
+
     // 카드·PG
     PAYMENT_METHOD_REGISTRATION_NOT_FOUND(HttpStatus.NOT_FOUND, "카드 등록 요청을 찾을 수 없습니다"),
     PAYMENT_METHOD_NOT_FOUND(HttpStatus.NOT_FOUND, "카드를 찾을 수 없습니다"),

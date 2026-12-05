@@ -1,0 +1,20 @@
+package com.whik.infrastructure.rental
+
+import com.whik.domain.rental.Rental
+import com.whik.domain.rental.RentalRepository
+import com.whik.domain.rental.RentalStatus
+import org.springframework.stereotype.Repository
+
+@Repository
+class RentalRepositoryAdapter(
+    private val jpa: RentalJpaRepository,
+) : RentalRepository {
+    override fun save(rental: Rental): Rental = jpa.save(rental)
+
+    override fun findById(id: Long): Rental? = jpa.findById(id).orElse(null)
+
+    override fun existsByMemberIdAndStatus(
+        memberId: Long,
+        status: RentalStatus,
+    ): Boolean = jpa.existsByMemberIdAndStatus(memberId, status)
+}

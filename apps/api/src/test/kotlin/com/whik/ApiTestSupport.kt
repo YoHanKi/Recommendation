@@ -27,11 +27,14 @@ import org.testcontainers.junit.jupiter.Testcontainers
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration::class)
+@Import(TestcontainersConfiguration::class, TestClockConfiguration::class)
 @Testcontainers(disabledWithoutDocker = true)
 abstract class ApiTestSupport {
     @Autowired
     lateinit var mockMvc: MockMvc
+
+    @Autowired
+    lateinit var clock: MutableClock
 
     @Autowired
     lateinit var jdbc: JdbcTemplate
@@ -49,6 +52,7 @@ abstract class ApiTestSupport {
         if (tables.isNotEmpty()) jdbc.execute("truncate table ${tables.joinToString()} restart identity cascade")
         wireMock.resetAll()
         circuitBreakerRegistry.allCircuitBreakers.forEach { it.reset() }
+        clock.set(TestClockConfiguration.DEFAULT_NOW)
     }
 
     fun postJson(
@@ -108,6 +112,19 @@ abstract class ApiTestSupport {
             "/devices",
             """{"serialNumber":"$serialNumber","latitude":$latitude,"longitude":$longitude,"batteryLevel":$batteryLevel}""",
         ).read("$.deviceId").toLong()
+
+    /** 대여하고 대여 ID를 돌려준다. */
+    fun rent(
+        memberId: Long,
+        deviceId: Long,
+    ): Long = postJson("/rentals", """{"deviceId":$deviceId}""", memberId).read("$.rentalId").toLong()
+
+    fun returnDevice(
+        memberId: Long,
+        rentalId: Long,
+        latitude: Double = 37.5670,
+        longitude: Double = 126.9790,
+    ): ResultActionsDsl = postJson("/rentals/$rentalId/return", """{"latitude":$latitude,"longitude":$longitude}""", memberId)
 
     /** 대여 자격을 모두 갖춘 회원 (가입 + 면허 + 카드) */
     fun readyMember(
