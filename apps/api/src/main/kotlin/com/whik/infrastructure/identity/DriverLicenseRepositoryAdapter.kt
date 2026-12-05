@@ -2,12 +2,7 @@ package com.whik.infrastructure.identity
 
 import com.whik.domain.identity.DriverLicense
 import com.whik.domain.identity.DriverLicenseRepository
-import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.stereotype.Repository
-
-interface DriverLicenseJpaRepository : JpaRepository<DriverLicense, Long> {
-    fun findByMemberId(memberId: Long): DriverLicense?
-}
 
 @Repository
 class DriverLicenseRepositoryAdapter(

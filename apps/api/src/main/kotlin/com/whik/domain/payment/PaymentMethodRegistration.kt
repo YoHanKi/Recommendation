@@ -109,8 +109,3 @@ class PaymentMethodRegistration private constructor(
         private fun newKey(): String = UUID.randomUUID().toString().replace("-", "")
     }
 }
-
-enum class RegistrationStatus {
-    STARTED,
-    COMPLETED,
-}

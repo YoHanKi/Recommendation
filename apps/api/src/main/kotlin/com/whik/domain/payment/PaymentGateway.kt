@@ -21,10 +21,6 @@ interface PaymentGateway {
     fun inquire(request: InquiryRequest): PgResult<Approval>
 }
 
-interface PaymentGatewayResolver {
-    fun resolve(provider: PgProvider): PaymentGateway
-}
-
 /**
  * @property orderId 등록 주문 번호 (이지페이 shopOrderNo)
  * @property customerKey 토스 구매자 키 (이지페이는 null)

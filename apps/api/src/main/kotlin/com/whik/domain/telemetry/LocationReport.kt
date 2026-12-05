@@ -60,7 +60,3 @@ class LocationReport private constructor(
         ): LocationReport = LocationReport(deviceId, position, batteryLevel, reportedAt, receivedAt)
     }
 }
-
-interface LocationReportRepository {
-    fun save(report: LocationReport): LocationReport
-}

@@ -5,9 +5,3 @@ interface MemberRepository {
 
     fun findById(id: Long): Member?
 }
-
-interface TermsAgreementRepository {
-    fun saveAll(agreements: List<TermsAgreement>): List<TermsAgreement>
-
-    fun save(agreement: TermsAgreement): TermsAgreement
-}

@@ -52,9 +52,3 @@ class Member private constructor(
         ): Member = Member(memberKey, MemberStatus.ACTIVE, at)
     }
 }
-
-enum class MemberStatus {
-    ACTIVE,
-    SUSPENDED,
-    WITHDRAWN,
-}

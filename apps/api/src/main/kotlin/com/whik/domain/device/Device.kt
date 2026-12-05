@@ -111,26 +111,3 @@ class Device private constructor(
             if (batteryLevel < LOW_BATTERY_THRESHOLD) DeviceStatus.LOW_BATTERY else DeviceStatus.AVAILABLE
     }
 }
-
-enum class DeviceStatus {
-    AVAILABLE,
-    IN_USE,
-    LOW_BATTERY,
-    MAINTENANCE,
-    LOST,
-}
-
-interface DeviceRepository {
-    fun save(device: Device): Device
-
-    fun findById(id: Long): Device?
-
-    fun existsBySerialNumber(serialNumber: String): Boolean
-
-    /** 반경 안의 대여 가능 기기를 가까운 순으로 최대 [limit]대 */
-    fun findRentableNear(
-        center: GeoPoint,
-        radiusMeters: Int,
-        limit: Int,
-    ): List<Device>
-}
