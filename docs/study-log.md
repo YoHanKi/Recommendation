@@ -140,6 +140,16 @@
   - **트러블슈팅** 잠금 실패 테스트에서 같은 회원이 반납 직후 다시 빌리지 못함: PG 응답을 흉내 내지 않아 반납 결제가 거절 → 미납(`UNPAID_RENTAL_EXISTS`). 테스트를 다른 회원으로 바꿈. 반납 후 결제가 비동기라 "반납 직후 다음 대여"가 결제 결과에 달려 있다는 점을 다시 확인
   - **예상과 다른 것** 기기 응답과 시간 초과 배치가 같은 명령을 동시에 처리하면 대여가 ACTIVE·CANCELED 중 커밋 순서대로 남는다. 배치를 넣으며 설계로 만든 경합이라 결제와 같은 기준으로 `@Version` 추가, 충돌은 409 `CONCURRENT_UPDATE` (동시 실행 테스트는 미검증)
   - 이름 충돌: application 입력 컨테이너 `DeviceCommand`와 엔티티 `domain.command.DeviceCommand`. 지금은 import 충돌을 피해 두고, 다시 부딪히면 엔티티 이름 변경 검토
+- 2026-12-05 운영 작업 + 고장 신고 구현 → [ADR-0009](adr/0009-operation-task-generation.md), [DIVE-06](deep-dive/DIVE-06-task-generation-batch-vs-event.md)
+  - 결정 (사용자 선택): 작업 생성은 1분 주기 배치(고장 신고만 즉시), 중복은 확인 후 생성만(P6에서 재현 후 비교), 대여 중 고장 신고는 요금 전액 면제
+  - 대여에 종료 이유(`end_reason`: RETURNED / FAULT), 기기에 마지막 대여 종료 시각(`idle_since`) 추가
+  - 고장 종료·작업 완료·작업 생성 규칙은 도메인 정책 object(`FaultReporting`, `TaskCompletion`, `TaskGenerationPolicy`)
+  - 결제 없이 의미 있는 기능 4개(지오펜스, 쿠폰·초대, 기기 명령, 운영 작업) 완료. 테스트 136개 (PG 키 필요한 2개 skip)
+- 2026-12-05 Phase 3에서 재현할 것으로 남긴 동시성·성능 문제 (모두 "작게 시작" 원칙으로 일부러 대책 없이 둠)
+  - P2 같은 기기 동시 대여, 같은 쿠폰 동시 묶기, 진행 중 대여 1건 제한의 동시 요청
+  - 쿠폰 선착순 초과 발급 (DIVE-04)
+  - 운영 작업 중복 생성 (DIVE-06)
+  - 위치 보고마다 감속 구역 판정 (P4), 기기 명령 폴링 부하 (P3, DIVE-05)
 
 ### 설계 리뷰 질문 ✋
 
