@@ -3,6 +3,7 @@ package com.whik.support.web
 import com.whik.support.error.ErrorCode
 import com.whik.support.error.WhikException
 import org.slf4j.LoggerFactory
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.web.bind.MethodArgumentNotValidException
@@ -25,6 +26,17 @@ class GlobalExceptionHandler {
     fun handle(e: WhikException): ResponseEntity<ErrorResponse> {
         val code = e.errorCode
         if (code.status.is5xxServerError) log.warn("{}", e.message) else log.debug("{}", e.message)
+        return ResponseEntity.status(code.status).body(ErrorResponse(code.name, code.message))
+    }
+
+    /**
+     * 동시에 같은 요청이 들어와 앞선 검사를 둘 다 통과하면 DB unique 제약이 막는다 (중복 가입, 같은 대여의 결제 등).
+     * 제약 이름과 값에 개인정보(블라인드 인덱스)가 있을 수 있어 예외 메시지는 남기지 않는다.
+     */
+    @ExceptionHandler(DataIntegrityViolationException::class)
+    fun handle(e: DataIntegrityViolationException): ResponseEntity<ErrorResponse> {
+        log.warn("무결성 제약 위반: {}", e.javaClass.simpleName)
+        val code = ErrorCode.DUPLICATE_REQUEST
         return ResponseEntity.status(code.status).body(ErrorResponse(code.name, code.message))
     }
 

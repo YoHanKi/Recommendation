@@ -9,6 +9,15 @@ enum class ErrorCode(
     val status: HttpStatus,
     val message: String,
 ) {
+    // 공통
     INVALID_REQUEST(HttpStatus.BAD_REQUEST, "요청 형식이 올바르지 않습니다"),
     MEMBER_ID_HEADER_MISSING(HttpStatus.UNAUTHORIZED, "회원 정보가 없습니다"),
+    DUPLICATE_REQUEST(HttpStatus.CONFLICT, "이미 처리된 요청입니다"),
+
+    // 회원·본인인증
+    MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND, "회원을 찾을 수 없습니다"),
+    IDENTITY_VERIFICATION_FAILED(HttpStatus.BAD_REQUEST, "본인인증 결과를 확인할 수 없습니다"),
+    REQUIRED_TERMS_NOT_AGREED(HttpStatus.BAD_REQUEST, "필수 약관에 동의해야 합니다"),
+    UNDER_AGE(HttpStatus.FORBIDDEN, "가입 가능한 나이가 아닙니다"),
+    ALREADY_JOINED(HttpStatus.CONFLICT, "이미 가입한 회원입니다"),
 }

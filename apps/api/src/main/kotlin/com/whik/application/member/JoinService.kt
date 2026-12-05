@@ -1,0 +1,47 @@
+package com.whik.application.member
+
+import com.whik.domain.identity.IdentityIndexer
+import com.whik.domain.identity.IdentityVerification
+import com.whik.domain.identity.IdentityVerificationRepository
+import com.whik.domain.identity.IdentityVerifier
+import com.whik.domain.member.JoinPolicy
+import com.whik.domain.member.Member
+import com.whik.domain.member.MemberRepository
+import com.whik.domain.member.TermsAgreement
+import com.whik.domain.member.TermsAgreementRepository
+import com.whik.domain.member.TermsType
+import com.whik.support.time.ServiceTime
+import com.whik.support.tx.TransactionRunner
+import org.springframework.stereotype.Service
+import java.time.Clock
+import java.util.UUID
+
+@Service
+class JoinService(
+    private val identityVerifier: IdentityVerifier,
+    private val identityIndexer: IdentityIndexer,
+    private val memberRepository: MemberRepository,
+    private val termsAgreementRepository: TermsAgreementRepository,
+    private val identityRepository: IdentityVerificationRepository,
+    private val tx: TransactionRunner,
+    private val clock: Clock,
+) {
+    /**
+     * 본인확인기관 조회는 외부 호출이라 트랜잭션 밖에서 하고, 규칙 확인과 저장만 한 트랜잭션으로 묶는다.
+     * 같은 CI로 동시에 가입하면 둘 다 중복 확인을 통과할 수 있지만, ci_index unique 제약이 하나를 막는다.
+     */
+    fun join(command: JoinCommand): MemberResult {
+        val agreedTerms = TermsType.parseAll(command.agreedTerms)
+        val verified = identityVerifier.verify(command.identityToken)
+        val now = clock.instant()
+        return tx.write {
+            val alreadyJoined = identityRepository.existsByCiIndex(identityIndexer.indexOf(verified.ci))
+            JoinPolicy.check(verified.birthDate, agreedTerms, alreadyJoined, ServiceTime.dateOf(now))
+
+            val member = memberRepository.save(Member.join(UUID.randomUUID().toString(), now))
+            termsAgreementRepository.saveAll(agreedTerms.map { TermsAgreement.agree(member.id, it, now) })
+            val identity = identityRepository.save(IdentityVerification.of(member.id, verified, identityIndexer, now))
+            MemberResult.of(member, identity)
+        }
+    }
+}
