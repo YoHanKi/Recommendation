@@ -36,7 +36,7 @@ class RentService(
     fun rent(
         memberId: Long,
         deviceId: Long,
-    ): RentalResult {
+    ): RentalResult.Detail {
         val now = clock.instant()
         RentalEligibilityPolicy.check(
             member = memberRepository.findById(memberId),
@@ -52,6 +52,6 @@ class RentService(
         val policy = farePolicyRepository.findEffectiveAt(now) ?: throw WhikException(ErrorCode.FARE_POLICY_NOT_FOUND)
 
         val rental = rentalRepository.save(Rental.start(memberId, deviceId, policy.id, now, device.position))
-        return RentalResult.of(rental, payment = null)
+        return RentalResult.Detail.of(rental, payment = null)
     }
 }

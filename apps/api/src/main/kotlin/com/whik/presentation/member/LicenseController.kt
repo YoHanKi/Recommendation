@@ -15,6 +15,6 @@ class LicenseController(
     @PostMapping("/members/me/license")
     fun register(
         @CurrentMemberId memberId: Long,
-        @Valid @RequestBody request: LicenseRequest,
-    ): LicenseResponse = LicenseResponse.from(licenseService.register(memberId, request.toCommand()))
+        @Valid @RequestBody request: MemberRequest.RegisterLicense,
+    ): MemberResponse.License = MemberResponse.License.from(licenseService.register(memberId, request.toCommand()))
 }

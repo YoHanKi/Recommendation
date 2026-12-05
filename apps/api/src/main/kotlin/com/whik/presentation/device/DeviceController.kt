@@ -27,8 +27,8 @@ class DeviceController(
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     fun register(
-        @Valid @RequestBody request: RegisterDeviceRequest,
-    ): DeviceResponse = DeviceResponse.from(deviceService.register(request.toCommand()))
+        @Valid @RequestBody request: DeviceRequest.Register,
+    ): DeviceResponse.Detail = DeviceResponse.Detail.from(deviceService.register(request.toCommand()))
 
     /** 이용자 앱: 반경 안의 대여 가능 기기 (가까운 순, 최대 50대) */
     @GetMapping("/nearby")
@@ -36,14 +36,14 @@ class DeviceController(
         @RequestParam @DecimalMin("-90") @DecimalMax("90") lat: Double,
         @RequestParam @DecimalMin("-180") @DecimalMax("180") lng: Double,
         @RequestParam(defaultValue = "500") @Min(1) @Max(MAX_RADIUS_METERS) radius: Int,
-    ): List<NearbyDeviceResponse> = deviceService.findNearby(lat, lng, radius).map(NearbyDeviceResponse::from)
+    ): List<DeviceResponse.Nearby> = deviceService.findNearby(lat, lng, radius).map(DeviceResponse.Nearby::from)
 
     /** 기기(시뮬레이터): 위치·배터리 보고 */
     @PostMapping("/{deviceId}/reports")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     fun report(
         @PathVariable deviceId: Long,
-        @Valid @RequestBody request: LocationReportRequest,
+        @Valid @RequestBody request: DeviceRequest.ReportLocation,
     ) = locationReportService.report(deviceId, request.toCommand())
 
     companion object {

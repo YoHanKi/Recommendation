@@ -58,11 +58,11 @@ class PaymentService(
     fun retry(
         memberId: Long,
         paymentId: Long,
-    ): PaymentResult {
+    ): PaymentResult.Detail {
         tx.write { findPayment(paymentId).apply { ensureOwnedBy(memberId) }.reopenForRetry() }
         val result = approve(paymentId) ?: throw WhikException(ErrorCode.PAYMENT_METHOD_REQUIRED)
         result.orThrow()
-        return tx.read { PaymentResult.from(findPayment(paymentId)) }
+        return tx.read { PaymentResult.Detail.from(findPayment(paymentId)) }
     }
 
     /** 반납 후 [MISSED_GRACE]가 지나도 결제가 시작되지 않은 대여를 결제한다 (커밋 직후 서버가 죽어 이벤트가 사라진 경우). */

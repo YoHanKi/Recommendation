@@ -17,10 +17,10 @@ class RentalQueryService(
     fun get(
         memberId: Long,
         rentalId: Long,
-    ): RentalResult {
+    ): RentalResult.Detail {
         val rental = rentalRepository.findById(rentalId) ?: throw WhikException(ErrorCode.RENTAL_NOT_FOUND)
         rental.ensureOwnedBy(memberId)
-        val payment = paymentRepository.findByRentalId(rentalId)?.let { RentalPaymentResult(it.id, it.status.name, it.amount) }
-        return RentalResult.of(rental, payment)
+        val payment = paymentRepository.findByRentalId(rentalId)?.let { RentalResult.Payment(it.id, it.status.name, it.amount) }
+        return RentalResult.Detail.of(rental, payment)
     }
 }

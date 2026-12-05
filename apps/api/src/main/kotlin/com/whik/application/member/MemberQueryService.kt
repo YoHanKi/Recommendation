@@ -13,9 +13,9 @@ class MemberQueryService(
     private val identityRepository: IdentityVerificationRepository,
 ) {
     @Transactional(readOnly = true)
-    fun me(memberId: Long): MemberResult {
+    fun me(memberId: Long): MemberResult.Detail {
         val member = memberRepository.findById(memberId) ?: throw WhikException(ErrorCode.MEMBER_NOT_FOUND)
         val identity = identityRepository.findByMemberId(memberId) ?: throw WhikException(ErrorCode.MEMBER_NOT_FOUND)
-        return MemberResult.of(member, identity)
+        return MemberResult.Detail.of(member, identity)
     }
 }

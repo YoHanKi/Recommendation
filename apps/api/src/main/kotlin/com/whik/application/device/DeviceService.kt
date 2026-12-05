@@ -15,11 +15,11 @@ class DeviceService(
     private val clock: Clock,
 ) {
     @Transactional
-    fun register(command: RegisterDeviceCommand): DeviceResult {
+    fun register(command: DeviceCommand.Register): DeviceResult.Detail {
         if (deviceRepository.existsBySerialNumber(command.serialNumber)) throw WhikException(ErrorCode.DEVICE_ALREADY_REGISTERED)
         val device =
             Device.register(command.serialNumber, GeoPoint(command.latitude, command.longitude), command.batteryLevel, clock.instant())
-        return DeviceResult.from(deviceRepository.save(device))
+        return DeviceResult.Detail.from(deviceRepository.save(device))
     }
 
     @Transactional(readOnly = true)
@@ -27,9 +27,9 @@ class DeviceService(
         latitude: Double,
         longitude: Double,
         radiusMeters: Int,
-    ): List<NearbyDeviceResult> {
+    ): List<DeviceResult.Nearby> {
         val center = GeoPoint(latitude, longitude)
-        return deviceRepository.findRentableNear(center, radiusMeters, NEARBY_LIMIT).map { NearbyDeviceResult.of(it, center) }
+        return deviceRepository.findRentableNear(center, radiusMeters, NEARBY_LIMIT).map { DeviceResult.Nearby.of(it, center) }
     }
 
     companion object {

@@ -26,21 +26,21 @@ class PaymentMethodService(
     private val tx: TransactionRunner,
     private val clock: Clock,
 ) {
-    fun startRegistration(memberId: Long): RegistrationResult {
+    fun startRegistration(memberId: Long): MemberResult.CardRegistration {
         val registration =
             tx.write {
                 memberRepository.findById(memberId) ?: throw WhikException(ErrorCode.MEMBER_NOT_FOUND)
                 registrationRepository.save(PaymentMethodRegistration.start(memberId, properties.defaultPg, clock.instant()))
             }
         val start = gatewayResolver.resolve(registration.pgProvider).startBillingKeyRegistration(registration.startRequest()).orThrow()
-        return RegistrationResult(registration.id, registration.pgProvider.name, start.customerKey, start.authPageUrl)
+        return MemberResult.CardRegistration(registration.id, registration.pgProvider.name, start.customerKey, start.authPageUrl)
     }
 
     fun complete(
         memberId: Long,
         registrationId: Long,
         authToken: String,
-    ): PaymentMethodResult {
+    ): MemberResult.Card {
         val registration = tx.read { findRegistration(memberId, registrationId).also { it.ensurePending() } }
         val issued =
             gatewayResolver.resolve(registration.pgProvider)
@@ -50,7 +50,7 @@ class PaymentMethodService(
         return tx.write {
             // 트랜잭션 밖에서 읽은 엔티티는 준영속이라, 바꾸기 전에 다시 읽는다
             val method = findRegistration(memberId, registrationId).complete(issued, clock.instant())
-            PaymentMethodResult.from(paymentMethodRepository.save(method))
+            MemberResult.Card.from(paymentMethodRepository.save(method))
         }
     }
 

@@ -60,14 +60,14 @@ flowchart LR
 
 **presentation**
 - 컨트롤러는 application 서비스만 호출한다.
-- 요청은 `XxxRequest`로 받아 서비스 입력으로 바꾸고, 서비스 결과(`XxxResult`)를 `XxxResponse`로 바꿔 응답한다.
+- 요청은 `XxxRequest.동작`(예: `DeviceRequest.Register`)으로 받아 서비스 입력으로 바꾸고, 서비스 결과(`XxxResult.이름`)를 `XxxResponse.이름`으로 바꿔 응답한다.
 - 엔티티, 저장소, 도메인 값 객체를 쓰지 않는다.
 
 **application**
 - `@Transactional`은 application 서비스에만 붙인다. 읽기 전용 메서드는 `@Transactional(readOnly = true)`.
-- 서비스는 엔티티를 반환하지 않는다. `XxxResult`(data class)로 바꿔서 반환한다.
+- 서비스는 엔티티를 반환하지 않는다. `XxxResult.이름`(nested data class)으로 바꿔서 반환한다.
   - 이유: `open-in-view: false`라서 트랜잭션 밖에서 지연 로딩하면 예외가 난다. 엔티티가 presentation까지 새지 않게 막는다.
-- 입력은 기본 타입 몇 개, 또는 많으면 `XxxCommand`(data class)로 받는다.
+- 입력은 기본 타입 몇 개, 또는 많으면 `XxxCommand.동작`(nested data class)으로 받는다.
 - 저장소는 domain의 인터페이스로만 쓴다. `XxxJpaRepository`를 직접 주입하지 않는다.
 - application 서비스끼리 서로 호출하지 않는다. 다른 도메인의 후속 처리는 도메인 이벤트로 잇는다 (2장).
 - **외부 시스템(PG, 본인확인기관 등) 호출은 DB 트랜잭션 밖에서 한다.** 트랜잭션 안에서 호출하면 외부가 느릴 때 커넥션을 붙잡고, 롤백돼도 외부 처리는 되돌아가지 않는다. "저장(트랜잭션) → 외부 호출 → 결과 저장(트랜잭션)"으로 나눈다.
@@ -98,9 +98,9 @@ flowchart LR
 | 종류 | 이름 | 위치 |
 |---|---|---|
 | 컨트롤러 | `XxxController` | presentation |
-| 요청·응답 | `XxxRequest`, `XxxResponse` | presentation |
+| 요청·응답 | `XxxRequest.동작`, `XxxResponse.이름` (도메인 패키지마다 컨테이너 하나, 예: `MemberRequest.Join`, `MemberResponse.Detail`) | presentation |
 | 유스케이스 | `XxxService` | application |
-| 서비스 입력·출력 | `XxxCommand`, `XxxResult` | application |
+| 서비스 입력·출력 | `XxxCommand.동작`, `XxxResult.이름` (도메인 패키지마다 컨테이너 하나, 예: `DeviceCommand.Register`, `DeviceResult.Nearby`) | application |
 | 저장소 인터페이스 | `XxxRepository` | domain |
 | Spring Data | `XxxJpaRepository` | infrastructure |
 | 저장소 구현 | `XxxRepositoryAdapter` | infrastructure |
@@ -122,11 +122,11 @@ flowchart LR
 
 | 상황 | 결정 | 이유 |
 |---|---|---|
-| 파일 구성 | **top-level 타입 하나에 파일 하나.** 엔티티·enum·저장소 인터페이스·포트·이벤트·정책·예외·`XxxJpaRepository`·`XxxRepositoryAdapter`·컨버터는 각자 파일에 둔다. 한 파일에 여러 타입을 둘 수 있는 것은 VO(함께 쓰는 값 객체 묶음), DTO(Request·Response·Command·Result, 외부 API 요청·응답), 테스트 코드뿐이다 | 파일 이름으로 타입을 찾을 수 있고, 한 파일이 커지거나 책임이 섞이는 것을 막는다 (사용자 결정, 2026-12-05) |
+| 파일 구성 | **top-level 타입 하나에 파일 하나.** 엔티티·enum·저장소 인터페이스·포트·이벤트·정책·예외·`XxxJpaRepository`·`XxxRepositoryAdapter`·컨버터는 각자 파일에 둔다. 한 파일에 여러 타입을 둘 수 있는 것은 VO(함께 쓰는 값 객체 묶음), DTO, 테스트 코드뿐이다. Command·Result·Request·Response는 도메인 패키지마다 접미사별 컨테이너 `class XxxCommand private constructor()` 하나에 nested `data class`로 모으고, 안쪽 이름은 짧게 쓴다(`DeviceCommand.Register`, `DeviceResult.Nearby`). 바깥 이름과 겹치는 도메인 타입이 있으면 다른 이름을 쓴다(`MemberResult.Card`: 엔티티 `PaymentMethod`와 겹치지 않게). 외부 API 요청·응답(PG DTO)과 도메인 포트의 요청·응답 타입은 외부 모양을 따르므로 컨테이너로 묶지 않는다 | 파일 이름으로 타입을 찾을 수 있고, 한 파일이 커지거나 책임이 섞이는 것을 막는다 (사용자 결정, 2026-12-05) |
 | 여러 도메인이 쓰는 값 객체 (예: `GeoPoint`) | 처음 정의한 도메인 패키지에 두고 다른 도메인이 import한다. 세 도메인 이상이 쓰면 `domain.common`으로 옮긴다 | 도메인 개념이라 support에 둘 수 없다. 공용 패키지를 일찍 만들면 아무거나 모이는 곳이 된다 |
 | 한 유스케이스가 여러 도메인을 바꿈 (대여 시 기기 상태 변경) | 주가 되는 도메인의 application 서비스가 다른 도메인의 **저장소 인터페이스**를 직접 쓴다 (`RentalService`가 `DeviceRepository` 사용) | 서비스끼리 호출하면 순환이 생기고 트랜잭션 경계가 흐려진다 |
 | 여러 엔티티에 걸친 계산 | domain의 도메인 서비스(`object`) | 엔티티 하나의 책임이 아니고, application에 두면 규칙이 흩어진다 |
-| 입력 검증 | 형식(필수값, 범위, 길이)은 `XxxRequest`에서 Bean Validation으로. 비즈니스 규칙(대여 가능 상태 등)은 domain에서 | 형식 오류는 서비스까지 올 필요가 없다. 규칙은 어느 입구로 들어와도 지켜져야 한다 |
+| 입력 검증 | 형식(필수값, 범위, 길이)은 `XxxRequest.동작`에서 Bean Validation으로. 비즈니스 규칙(대여 가능 상태 등)은 domain에서 | 형식 오류는 서비스까지 올 필요가 없다. 규칙은 어느 입구로 들어와도 지켜져야 한다 |
 | 조회 전용 쿼리 (주변 조회 등) | 도메인 저장소 인터페이스에 메서드로 둔다 | 조회가 복잡해져 별도 구조가 필요해지면 그때 비교해서 정한다 |
 | 상수·유틸 함수 | 한 도메인에서만 쓰면 그 도메인 패키지. 여러 레이어가 쓰는 기술적 유틸(시간 변환 등)은 `support` | support는 도메인을 모르는 것만 |
 | 요청 헤더로 받는 회원 ID | `support.web`의 인자 리졸버로 꺼내 컨트롤러 파라미터로 받는다 | 인증을 붙일 때 이 한 곳만 바꾸면 된다 |

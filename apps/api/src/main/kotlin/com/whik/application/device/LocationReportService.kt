@@ -20,7 +20,7 @@ class LocationReportService(
     @Transactional
     fun report(
         deviceId: Long,
-        command: LocationReportCommand,
+        command: DeviceCommand.ReportLocation,
     ) {
         val device = deviceRepository.findById(deviceId) ?: throw WhikException(ErrorCode.DEVICE_NOT_FOUND)
         val position = GeoPoint(command.latitude, command.longitude)

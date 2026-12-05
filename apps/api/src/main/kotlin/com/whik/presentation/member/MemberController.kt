@@ -21,11 +21,11 @@ class MemberController(
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     fun join(
-        @Valid @RequestBody request: JoinRequest,
-    ): MemberResponse = MemberResponse.from(joinService.join(request.toCommand()))
+        @Valid @RequestBody request: MemberRequest.Join,
+    ): MemberResponse.Detail = MemberResponse.Detail.from(joinService.join(request.toCommand()))
 
     @GetMapping("/me")
     fun me(
         @CurrentMemberId memberId: Long,
-    ): MemberResponse = MemberResponse.from(memberQueryService.me(memberId))
+    ): MemberResponse.Detail = MemberResponse.Detail.from(memberQueryService.me(memberId))
 }

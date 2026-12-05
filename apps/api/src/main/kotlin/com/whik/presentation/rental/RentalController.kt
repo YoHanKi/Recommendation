@@ -25,20 +25,20 @@ class RentalController(
     @ResponseStatus(HttpStatus.CREATED)
     fun rent(
         @CurrentMemberId memberId: Long,
-        @Valid @RequestBody request: RentRequest,
-    ): RentalResponse = RentalResponse.from(rentService.rent(memberId, request.deviceId!!))
+        @Valid @RequestBody request: RentalRequest.Rent,
+    ): RentalResponse.Detail = RentalResponse.Detail.from(rentService.rent(memberId, request.deviceId!!))
 
     /** 반납하면 요금이 확정된다. 결제는 이어서 비동기로 진행되고 결과는 대여 내역에서 확인한다. */
     @PostMapping("/{rentalId}/return")
     fun returnDevice(
         @CurrentMemberId memberId: Long,
         @PathVariable rentalId: Long,
-        @Valid @RequestBody request: ReturnRequest,
-    ): RentalResponse = RentalResponse.from(returnService.returnDevice(memberId, rentalId, request.latitude!!, request.longitude!!))
+        @Valid @RequestBody request: RentalRequest.Return,
+    ): RentalResponse.Detail = RentalResponse.Detail.from(returnService.returnDevice(memberId, rentalId, request.latitude!!, request.longitude!!))
 
     @GetMapping("/{rentalId}")
     fun get(
         @CurrentMemberId memberId: Long,
         @PathVariable rentalId: Long,
-    ): RentalResponse = RentalResponse.from(rentalQueryService.get(memberId, rentalId))
+    ): RentalResponse.Detail = RentalResponse.Detail.from(rentalQueryService.get(memberId, rentalId))
 }

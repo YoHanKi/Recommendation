@@ -100,6 +100,7 @@
   - **top-level 타입 하나에 파일 하나** (사용자 결정). 여러 타입을 한 파일에 둘 수 있는 것은 VO, DTO, 테스트 코드뿐. 어댑터 파일에 JpaRepository를 함께 두었던 것을 사용자가 지적해 분리
   - presentation은 도메인 enum을 import하지 않는다. 문자열로 주고받고 application이 도메인 타입으로 바꾼다 (첫 구현에서 presentation이 `TermsType`을 import해 레이어 규칙을 어겼던 것을 고침)
   - 엔티티 프로퍼티는 `private set` 대신 `protected set` (kotlin-allopen이 엔티티를 open으로 만들어 private setter를 쓸 수 없다)
+  - **DTO는 접미사별 컨테이너 안 nested로** (사용자 결정). `XxxDtos.kt` 대신 도메인 패키지마다 `XxxCommand`·`XxxResult`·`XxxRequest`·`XxxResponse` 컨테이너(`class ... private constructor()`)를 두고 안쪽 이름은 짧게(`DeviceCommand.Register`, `DeviceResult.Nearby`). 엔티티와 이름이 겹치는 카드 결과는 `MemberResult.Card`로 피함. 외부 API·도메인 포트의 요청·응답 타입은 대상에서 뺌
 - 2026-12-05 설계 문서에 없던 것을 추가
   - `PaymentMethodRegistration`: 카드 등록 시작 때 서버가 주문 번호·구매자 키를 발급해 저장. 완료 요청은 이 ID만 받아, 앱이 키를 직접 보내는 위조와 다른 회원의 등록 완료를 막는다
   - `PgTransaction.orderId`: 재결제마다 주문 번호를 새로 발급하므로, 대사 때 원래 요청의 주문 번호로 조회하려고 요청별로 남긴다

@@ -22,16 +22,16 @@ class PaymentMethodController(
     @ResponseStatus(HttpStatus.CREATED)
     fun startRegistration(
         @CurrentMemberId memberId: Long,
-    ): RegistrationResponse = RegistrationResponse.from(paymentMethodService.startRegistration(memberId))
+    ): MemberResponse.CardRegistration = MemberResponse.CardRegistration.from(paymentMethodService.startRegistration(memberId))
 
     /** 카드 등록 완료: 등록창이 돌려준 인증 값으로 빌링키를 발급받는다. */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     fun complete(
         @CurrentMemberId memberId: Long,
-        @Valid @RequestBody request: CompleteRegistrationRequest,
-    ): PaymentMethodResponse =
-        PaymentMethodResponse.from(paymentMethodService.complete(memberId, request.registrationId!!, request.authToken))
+        @Valid @RequestBody request: MemberRequest.CompleteCardRegistration,
+    ): MemberResponse.Card =
+        MemberResponse.Card.from(paymentMethodService.complete(memberId, request.registrationId!!, request.authToken))
 
     @DeleteMapping("/{paymentMethodId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)

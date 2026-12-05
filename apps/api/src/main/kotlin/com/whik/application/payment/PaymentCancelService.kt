@@ -27,7 +27,7 @@ class PaymentCancelService(
         paymentId: Long,
         amount: Long?,
         reason: String,
-    ): PaymentResult {
+    ): PaymentResult.Detail {
         val attempt =
             tx.write {
                 findPayment(paymentId).beginCancel(amount, reason, clock.instant()).also { pgTransactionRepository.save(it.transaction) }
@@ -37,7 +37,7 @@ class PaymentCancelService(
             tx.write {
                 val payment = findPayment(paymentId)
                 payment.applyCancelResult(pgTransactionRepository.getById(attempt.transaction.id), result, clock.instant())
-                PaymentResult.from(payment)
+                PaymentResult.Detail.from(payment)
             }
         result.orThrow()
         return canceled

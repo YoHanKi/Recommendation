@@ -21,12 +21,12 @@ class PaymentController(
     fun retry(
         @CurrentMemberId memberId: Long,
         @PathVariable paymentId: Long,
-    ): PaymentResponse = PaymentResponse.from(paymentService.retry(memberId, paymentId))
+    ): PaymentResponse.Detail = PaymentResponse.Detail.from(paymentService.retry(memberId, paymentId))
 
     /** 관리자: 결제 취소. amount가 없으면 남은 금액 전부 */
     @PostMapping("/{paymentId}/cancel")
     fun cancel(
         @PathVariable paymentId: Long,
-        @Valid @RequestBody request: CancelPaymentRequest,
-    ): PaymentResponse = PaymentResponse.from(paymentCancelService.cancel(paymentId, request.amount, request.reason))
+        @Valid @RequestBody request: PaymentRequest.Cancel,
+    ): PaymentResponse.Detail = PaymentResponse.Detail.from(paymentCancelService.cancel(paymentId, request.amount, request.reason))
 }

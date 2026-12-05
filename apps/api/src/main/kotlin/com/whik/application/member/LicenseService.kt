@@ -26,8 +26,8 @@ class LicenseService(
     /** 진위확인기관 호출은 트랜잭션 밖. 확인 결과가 유효하지 않아도 저장하고 상태로 돌려준다. */
     fun register(
         memberId: Long,
-        command: LicenseCommand,
-    ): LicenseResult {
+        command: MemberCommand.RegisterLicense,
+    ): MemberResult.License {
         DriverLicense.requireUniqueIdConsent(command.uniqueIdConsent)
         val licenseNumber = LicenseNumber.of(command.licenseNumber)
         val identity = tx.read { identityRepository.findByMemberId(memberId) } ?: throw WhikException(ErrorCode.MEMBER_NOT_FOUND)
@@ -40,7 +40,7 @@ class LicenseService(
             val license =
                 licenseRepository.findByMemberId(memberId)?.apply { applyCheck(licenseNumber, checkResult, now) }
                     ?: licenseRepository.save(DriverLicense.register(memberId, licenseNumber, checkResult, now))
-            LicenseResult.from(license)
+            MemberResult.License.from(license)
         }
     }
 }

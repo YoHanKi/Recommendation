@@ -30,7 +30,7 @@ class ReturnService(
         rentalId: Long,
         latitude: Double,
         longitude: Double,
-    ): RentalResult {
+    ): RentalResult.Detail {
         val rental = rentalRepository.findById(rentalId) ?: throw WhikException(ErrorCode.RENTAL_NOT_FOUND)
         rental.ensureOwnedBy(memberId)
         val device = deviceRepository.findById(rental.deviceId) ?: throw WhikException(ErrorCode.DEVICE_NOT_FOUND)
@@ -41,6 +41,6 @@ class ReturnService(
         val ended = rental.end(memberId, now, position, FareCalculator.calculate(policy, rental.startedAt, now))
         device.endRental(position)
         eventPublisher.publishEvent(ended)
-        return RentalResult.of(rental, payment = null)
+        return RentalResult.Detail.of(rental, payment = null)
     }
 }

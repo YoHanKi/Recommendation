@@ -30,7 +30,7 @@ class JoinService(
      * 본인확인기관 조회는 외부 호출이라 트랜잭션 밖에서 하고, 규칙 확인과 저장만 한 트랜잭션으로 묶는다.
      * 같은 CI로 동시에 가입하면 둘 다 중복 확인을 통과할 수 있지만, ci_index unique 제약이 하나를 막는다.
      */
-    fun join(command: JoinCommand): MemberResult {
+    fun join(command: MemberCommand.Join): MemberResult.Detail {
         val agreedTerms = TermsType.parseAll(command.agreedTerms)
         val verified = identityVerifier.verify(command.identityToken)
         val now = clock.instant()
@@ -41,7 +41,7 @@ class JoinService(
             val member = memberRepository.save(Member.join(UUID.randomUUID().toString(), now))
             termsAgreementRepository.saveAll(agreedTerms.map { TermsAgreement.agree(member.id, it, now) })
             val identity = identityRepository.save(IdentityVerification.of(member.id, verified, identityIndexer, now))
-            MemberResult.of(member, identity)
+            MemberResult.Detail.of(member, identity)
         }
     }
 }
