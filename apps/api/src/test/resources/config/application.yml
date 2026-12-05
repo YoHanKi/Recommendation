@@ -1,0 +1,9 @@
+# 테스트 전용 설정. classpath:config/application.yml은 classpath:application.yml보다 우선한다.
+# 아래 키는 테스트 전용으로 만든 값이며 어떤 환경에서도 쓰지 않는다.
+whik:
+  crypto:
+    active-key-version: v2
+    encryption-keys:
+      v1: tWePm7/WorgFNTptZdKsZ5Ky/nUSGlssguAFtUAK7SM=
+      v2: 240sMQfj54V17Du2smR0V63K4WQet0PIXIKjPxi6wNw=
+    blind-index-key: UTEVdM7TeWumYiV4UCB25JHPNYPc9c3DOWgfUW4g7eQ=

@@ -25,6 +25,13 @@ spring:
             read-timeout: 30000
 
 whik:
+  # 개인정보 암호화 키. 저장소에 두지 않는다. 키가 없으면 기동하지 않는다.
+  # 로컬 개발 키 만들기: openssl rand -base64 32
+  crypto:
+    active-key-version: ${WHIK_CRYPTO_ACTIVE_KEY_VERSION:v1}
+    encryption-keys:
+      v1: ${WHIK_CRYPTO_KEY_V1:}
+    blind-index-key: ${WHIK_CRYPTO_BLIND_INDEX_KEY:}
   pg:
     # 키는 저장소에 두지 않는다. 환경변수로 주입하고, 없으면 빈 값 (실제 PG 호출은 인증 오류가 난다)
     toss:
