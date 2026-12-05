@@ -18,3 +18,8 @@ Thumbs.db
 .gradle/
 build/
 .kotlin/
+
+# 힙 덤프·JFR·GC 로그 (복호화된 개인정보가 담길 수 있어 올리지 않음, 메모리 분석 가이드 7장)
+*.hprof
+*.jfr
+gc*.log

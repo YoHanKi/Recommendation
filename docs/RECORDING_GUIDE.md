@@ -20,20 +20,24 @@ Phase 끝   ─▶ ADR·EXP·DIVE·study-log를 재료로 블로그 2편
 ```
 docs/
 ├─ 00-roadmap.md                 # Phase 계획과 진행 상태
-├─ 01-problem-definition.md      # 문제 정의 (P1 ~ P6)
+├─ 01-problem-definition.md      # 문제 정의 (P1 ~ P6, 추가 P10 ~ P15)
 ├─ 02-part2-problem-definition.md # 문제 정의 (P7 ~ P9)
+├─ 04-observability-guide.md     # 문제별 탐지 지표·도구·캡처 체크리스트, 정합성 감시 쿼리
+├─ 05-memory-analysis-guide.md   # 힙 덤프·GC·할당 분석, 재현할 메모리 문제
 ├─ study-log.md                  # Phase별 설계 리뷰 답변·피드백, 진행 로그(트러블슈팅)
 ├─ service/                      # 서비스 기획 (비개발 문서)
 ├─ adr/NNNN-xxx.md               # 기술 결정 기록 (adr/0000-template.md)
 ├─ experiments/EXP-NN-xxx.md     # 측정 기록 (templates/experiment.md)
 ├─ deep-dive/DIVE-NN-xxx.md      # 기술 딥다이브 (templates/deep-dive.md)
+├─ diagnosis/DIAG-NN-xxx.md      # 문제 탐지·원인 추적 기록 (templates/diagnosis.md)
 ├─ assets/                       # 그래프, 표 이미지
+│   └─ captures/phaseNN/         # 도구 화면 캡처 (모니터링 가이드 8장 규칙)
 └─ templates/
 blog/
 └─ phaseNN-01-xxx.md             # 블로그 초안 (templates/blog.md), Phase당 2편
 ```
 
-측정 스크립트는 해당 모듈(예: `loadtest/`) 안에 두고, 원시 결과(JSON/CSV)는 EXP 문서에 경로를 남긴다. 문서에는 원시 결과를 요약한 표를 쓴다.
+힙 덤프·JFR 파일은 개인정보가 담길 수 있어 커밋하지 않는다 (`build/` 아래에 두고 분석 결과만 문서로). 측정 스크립트는 해당 모듈(예: `loadtest/`) 안에 두고, 원시 결과(JSON/CSV)는 EXP 문서에 경로를 남긴다. 문서에는 원시 결과를 요약한 표를 쓴다.
 
 ## 문서 종류
 
@@ -43,6 +47,7 @@ blog/
 | **ADR (결정 기록)** | 선택지가 2개 이상인 고민이 생겼을 때 | 무엇을 기준으로 왜 이걸 골랐고, 무엇을 포기했고, 언제 다시 볼 것인가 |
 | **EXP (측정 기록)** | 결정의 근거가 되는 측정을 할 때 | 무엇을 어떻게 재서 무슨 숫자가 나왔나 |
 | **DIVE (기술 딥다이브, 필수)** | 채택한 ADR마다 최소 1개 | 어떻게 동작하고, 어떻게 설정하고, 어디서 터지는가 |
+| **DIAG (진단 기록)** | 지표·캡처로 문제를 알아채고 원인을 쫓을 때 (Phase 3부터) | 무엇으로 알아챘고, 어떤 가설을 배제했고, 원인의 근거는 무엇인가 |
 | **블로그 초안** | Phase 마무리 | 독자가 같은 고민을 할 때 도움이 되는가 |
 
 ## 원칙

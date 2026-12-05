@@ -175,8 +175,14 @@ flowchart LR
 | P7 | 수요 예측 | 다음 1시간, 지역별 대여는 몇 건? | 기준선 대비 정확도 | 기준선 / 회귀 / GBM / 시계열 모델 |
 | P8 | 공간 단위 | 지역을 어떤 칸으로 나눌까 | 운영 활용성 | 행정동 / Geohash / H3 |
 | P9 | 재배치 최적화 | 트럭 N대로 어떤 순서로 옮길까 | 충족률, 이동 거리 | 탐욕 알고리즘 / 차량 경로 최적화(VRP) |
+| P10 | 스케줄러·비동기 작업 | 주기 배치와 비동기 결제가 제때, 한 번만 도는가 | 적시성, 중복 실행 방지 | 스케줄러 풀 / 분산 스케줄 락 / `SKIP LOCKED` / 대기열 제한 |
+| P11 | 기기 데이터 품질·위조 | 튀는 GPS와 위조 보고를 어떻게 거르나 | 판정·요금 정확도 | 이상치 제거 / 경계 완충 / 기기 서명·인증 |
+| P12 | 데이터 수명주기 | 수십억 행 위치 보고를 서비스 영향 없이 지우려면 | 다른 API 영향 최소화 | 나눠 지우기 / 시간 파티셔닝 / 시계열 확장 |
+| P13 | 과부하 보호·장애 격리 | 한 기능의 폭주·외부 장애가 전체로 번지지 않게 | 핵심 기능 가용성 | 벌크헤드 / rate limit / load shedding / 수집 분리 |
+| P14 | 스키마 변경·무중단 배포 | 데이터가 쌓인 뒤 구조를 바꿔도 멈추지 않게 | 배포 중 오류 0 | 동시 인덱스 생성 / 단계적 마이그레이션 / 롤링 배포 |
+| P15 | 이상 이용·어뷰징 | 정책 빈틈을 쓰는 반복 행동을 어떻게 찾나 | 탐지율과 오탐의 균형 | 규칙 기반 / 통계적 이상치 / 확인 절차 |
 
-각 과제의 상세 정의는 [문제 정의서 (서비스)](docs/01-problem-definition.md)와 [문제 정의서 (인텔리전스)](docs/02-part2-problem-definition.md)를 참고한다.
+각 과제의 상세 정의는 [문제 정의서 (서비스)](docs/01-problem-definition.md)와 [문제 정의서 (인텔리전스)](docs/02-part2-problem-definition.md)를 참고한다. 과제마다 **어떤 수치로 문제를 알아채고 어떤 도구로 원인을 좁히는지**는 [모니터링·진단 가이드](docs/04-observability-guide.md)에, 메모리 문제는 [메모리 분석 가이드](docs/05-memory-analysis-guide.md)에, 이용자 행동 분석은 [사용자 분석 계획](docs/service/user-analytics.md)에 있다.
 
 ---
 
@@ -247,8 +253,12 @@ flowchart LR
 |---|---|---|
 | [서비스 기획서](docs/service/service-overview.md) | 전체 | 서비스 컨셉, 이용자 여정, 정책, 화면 구성, 성과 지표, 출시 계획 |
 | [로드맵](docs/00-roadmap.md) | 개발 | 단계별 목표·비교 대상·산출물 |
-| [문제 정의서 (서비스)](docs/01-problem-definition.md) | 개발 | 도메인 모델, 규모 추정, P1 ~ P6 |
+| [사용자 분석 계획](docs/service/user-analytics.md) | 전체 | 데이터 출처 구분, 알고 싶은 질문, 이벤트 정의, 퍼널·코호트·어뷰징 분석, 실험 |
+| [문제 정의서 (서비스)](docs/01-problem-definition.md) | 개발 | 도메인 모델, 규모 추정, P1 ~ P6, 추가 문제 P10 ~ P15 |
 | [문제 정의서 (인텔리전스)](docs/02-part2-problem-definition.md) | 개발 | 데이터, P7 ~ P9 |
+| [모니터링·진단 가이드](docs/04-observability-guide.md) | 개발 | 문제별 탐지 지표·기준값·도구·캡처 체크리스트, 정합성 감시 쿼리, 알림 초안 |
+| [메모리 분석 가이드](docs/05-memory-analysis-guide.md) | 개발 | 힙 덤프·GC·할당 분석 방법, 이 서비스에서 재현할 메모리 문제 |
+| 진단 기록 (`docs/diagnosis/`) | 개발 | 지표·캡처로 문제를 탐지하고 원인을 추적한 과정 (DIAG) |
 | [ADR](docs/adr/) | 개발 | 기술 결정 기록 |
 | [기능 MVP 설계](docs/03-mvp-design.md) | 개발 | MVP 범위, API, 클래스 다이어그램 |
 | [코드 가이드](docs/CODE_GUIDE.md) | 개발 | 레이어 규칙, 이름 규칙, 모호할 때의 판단 기준 |
@@ -279,11 +289,15 @@ flowchart LR
 │   ├── adr/              # 기술 결정 기록
 │   ├── experiments/      # 측정 기록 (EXP)
 │   ├── deep-dive/        # 기술 딥다이브 (DIVE)
-│   ├── templates/        # EXP·DIVE·블로그 템플릿
+│   ├── diagnosis/        # 진단 기록 (DIAG)
+│   ├── assets/captures/  # 도구 화면 캡처
+│   ├── templates/        # EXP·DIVE·DIAG·블로그 템플릿
 │   ├── 00-roadmap.md
 │   ├── 01-problem-definition.md
 │   ├── 02-part2-problem-definition.md
 │   ├── 03-mvp-design.md  # 기능 MVP 설계 (클래스 다이어그램)
+│   ├── 04-observability-guide.md  # 모니터링·진단 가이드
+│   ├── 05-memory-analysis-guide.md # 메모리 분석 가이드
 │   ├── CODE_GUIDE.md     # 코드 규칙과 모호할 때의 판단 기준
 │   ├── study-log.md
 │   ├── RECORDING_GUIDE.md
