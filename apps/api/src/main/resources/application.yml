@@ -41,6 +41,10 @@ whik:
       base-url: https://testpgapi.easypay.co.kr
       mall-id: ${WHIK_PG_EASYPAY_MALL_ID:}
       secret-key: ${WHIK_PG_EASYPAY_SECRET_KEY:}
+      return-url: ${WHIK_PG_EASYPAY_RETURN_URL:http://localhost:8080/pg/easypay/return}
+  payment:
+    # 새 카드를 등록할 PG. 빌링키는 발급한 PG에서만 쓸 수 있으므로 이미 등록된 카드에는 영향이 없다
+    default-pg: TOSS_PAYMENTS
 
 # PG별 서킷 브레이커. 기본값만 잡아 둔 상태이며 값은 실측으로 조정한다.
 resilience4j:

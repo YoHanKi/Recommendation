@@ -11,6 +11,8 @@ import com.whik.domain.payment.IssuedBillingKey
 import com.whik.domain.payment.PaymentGateway
 import com.whik.domain.payment.PgProvider
 import com.whik.domain.payment.PgResult
+import com.whik.domain.payment.RegistrationStart
+import com.whik.domain.payment.RegistrationStartRequest
 import com.whik.infrastructure.payment.PgCallGuard
 import org.springframework.stereotype.Component
 
@@ -20,6 +22,12 @@ class TossPaymentsGateway(
     private val guard: PgCallGuard,
 ) : PaymentGateway {
     override val provider = PgProvider.TOSS_PAYMENTS
+
+    /** 토스는 앱이 SDK로 등록창을 연다. 서버는 구매자 키만 넘기면 된다. */
+    override fun startBillingKeyRegistration(request: RegistrationStartRequest): PgResult<RegistrationStart> {
+        val customerKey = requireNotNull(request.customerKey) { "토스 카드 등록에는 customerKey가 필요하다" }
+        return PgResult.Success(RegistrationStart(customerKey = customerKey, authPageUrl = null))
+    }
 
     override fun issueBillingKey(request: BillingKeyIssueRequest): PgResult<IssuedBillingKey> {
         val customerKey = requireNotNull(request.customerKey) { "토스 빌링키 발급에는 customerKey가 필요하다" }

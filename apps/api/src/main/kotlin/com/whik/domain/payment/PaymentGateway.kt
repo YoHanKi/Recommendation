@@ -8,6 +8,9 @@ import java.time.Instant
 interface PaymentGateway {
     val provider: PgProvider
 
+    /** 카드 등록창을 열 준비. 토스는 서버가 할 일이 없고, 이지페이는 등록창 URL을 받아 온다. */
+    fun startBillingKeyRegistration(request: RegistrationStartRequest): PgResult<RegistrationStart>
+
     fun issueBillingKey(request: BillingKeyIssueRequest): PgResult<IssuedBillingKey>
 
     fun approve(request: ApprovalRequest): PgResult<Approval>
@@ -21,6 +24,24 @@ interface PaymentGateway {
 interface PaymentGatewayResolver {
     fun resolve(provider: PgProvider): PaymentGateway
 }
+
+/**
+ * @property orderId 등록 주문 번호 (이지페이 shopOrderNo)
+ * @property customerKey 토스 구매자 키 (이지페이는 null)
+ */
+data class RegistrationStartRequest(
+    val orderId: String,
+    val customerKey: String?,
+)
+
+/**
+ * @property customerKey 토스 등록창에 넘길 구매자 키
+ * @property authPageUrl 이지페이 등록창 주소
+ */
+data class RegistrationStart(
+    val customerKey: String?,
+    val authPageUrl: String?,
+)
 
 /**
  * @property authToken PG 등록창이 돌려준 일회성 인증 값 (토스 authKey, 이지페이 authorizationId)

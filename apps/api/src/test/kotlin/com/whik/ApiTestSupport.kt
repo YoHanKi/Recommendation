@@ -1,6 +1,12 @@
 package com.whik
 
+import com.github.tomakehurst.wiremock.WireMockServer
+import com.github.tomakehurst.wiremock.client.WireMock.okJson
+import com.github.tomakehurst.wiremock.client.WireMock.post
+import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
+import com.github.tomakehurst.wiremock.core.WireMockConfiguration.options
 import com.jayway.jsonpath.JsonPath
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
 import org.junit.jupiter.api.BeforeEach
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -8,14 +14,16 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.post
 import org.testcontainers.junit.jupiter.Testcontainers
 
 /**
- * API 통합 테스트 공통 설정: 실제 PostgreSQL(Testcontainers) + MockMvc.
- * 테스트마다 데이터를 비운다. Flyway 이력과 마이그레이션이 넣은 기준 데이터(요금 정책)는 남긴다.
+ * API 통합 테스트 공통 설정: 실제 PostgreSQL(Testcontainers) + MockMvc + 가짜 PG 서버(WireMock).
+ * 테스트마다 데이터와 PG 응답 설정을 비운다. Flyway 이력과 마이그레이션이 넣은 기준 데이터(요금 정책)는 남긴다.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -28,19 +36,24 @@ abstract class ApiTestSupport {
     @Autowired
     lateinit var jdbc: JdbcTemplate
 
+    @Autowired
+    lateinit var circuitBreakerRegistry: CircuitBreakerRegistry
+
     @BeforeEach
-    fun cleanDatabase() {
+    fun resetState() {
         val tables =
             jdbc.queryForList(
                 "select tablename from pg_tables where schemaname = 'public' and tablename not in (${KEEP_TABLES.joinToString { "'$it'" }})",
                 String::class.java,
             )
         if (tables.isNotEmpty()) jdbc.execute("truncate table ${tables.joinToString()} restart identity cascade")
+        wireMock.resetAll()
+        circuitBreakerRegistry.allCircuitBreakers.forEach { it.reset() }
     }
 
     fun postJson(
         url: String,
-        body: String,
+        body: String = "{}",
         memberId: Long? = null,
     ): ResultActionsDsl =
         mockMvc.post(url) {
@@ -49,21 +62,59 @@ abstract class ApiTestSupport {
             memberId?.let { header("X-Member-Id", it) }
         }
 
+    fun ResultActionsDsl.read(path: String): String = JsonPath.parse(andReturn().response.contentAsString).read<Any>(path).toString()
+
     /** 가입하고 회원 ID를 돌려준다. */
     fun join(
         name: String = "홍길동",
         birth: String = "19950101",
         phone: String = "01012345678",
-    ): Long {
-        val body =
-            postJson(
-                "/members",
-                """{"identityToken":"fake:$name:$birth:$phone","agreedTerms":["SERVICE","PRIVACY_COLLECTION","LOCATION_BASED_SERVICE"]}""",
-            ).andReturn().response.contentAsString
-        return JsonPath.parse(body).read("$.memberId", Long::class.java)
+    ): Long =
+        postJson(
+            "/members",
+            """{"identityToken":"fake:$name:$birth:$phone","agreedTerms":["SERVICE","PRIVACY_COLLECTION","LOCATION_BASED_SERVICE"]}""",
+        ).read("$.memberId").toLong()
+
+    fun registerLicense(
+        memberId: Long,
+        licenseNumber: String = "112312345678",
+    ) {
+        postJson("/members/me/license", """{"licenseNumber":"$licenseNumber","uniqueIdConsent":true}""", memberId)
     }
+
+    /** 토스로 카드를 등록하고 카드 ID를 돌려준다. */
+    fun registerCard(
+        memberId: Long,
+        billingKey: String = "bk_test_$memberId",
+    ): Long {
+        wireMock.stubFor(
+            post(urlPathEqualTo("/v1/billing/authorizations/issue")).willReturn(
+                okJson("""{"billingKey":"$billingKey","customerKey":"ck","cardCompany":"신한","cardNumber":"433012******1234"}"""),
+            ),
+        )
+        val registrationId = postJson("/members/me/payment-methods/registrations", memberId = memberId).read("$.registrationId")
+        return postJson("/members/me/payment-methods", """{"registrationId":$registrationId,"authToken":"auth-key"}""", memberId)
+            .read("$.paymentMethodId")
+            .toLong()
+    }
+
+    /** 대여 자격을 모두 갖춘 회원 (가입 + 면허 + 카드) */
+    fun readyMember(
+        name: String = "홍길동",
+        phone: String = "01012345678",
+    ): Long = join(name = name, phone = phone).also { registerLicense(it); registerCard(it) }
 
     companion object {
         private val KEEP_TABLES = listOf("flyway_schema_history", "fare_policies")
+
+        @JvmStatic
+        val wireMock: WireMockServer = WireMockServer(options().dynamicPort()).apply { start() }
+
+        @JvmStatic
+        @DynamicPropertySource
+        fun pgBaseUrls(registry: DynamicPropertyRegistry) {
+            registry.add("whik.pg.toss.base-url") { wireMock.baseUrl() }
+            registry.add("whik.pg.easypay.base-url") { wireMock.baseUrl() }
+        }
     }
 }

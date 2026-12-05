@@ -6,6 +6,26 @@ import com.fasterxml.jackson.annotation.JsonInclude
 // 이지페이(KICC) 온라인 결제 API 요청·응답. infrastructure 밖으로 내보내지 않는다.
 // shopTransactionId가 요청 단위 멱등 키다 (당일 자정까지 유효, 재사용하면 중복 오류).
 
+/** 결제창(등록창) 요청 */
+data class EasyPayWebpayRequest(
+    val mallId: String,
+    val payMethodTypeCode: String,
+    val currency: String,
+    val amount: Long,
+    val clientTypeCode: String,
+    val returnUrl: String,
+    val shopOrderNo: String,
+    val deviceTypeCode: String,
+    val orderInfo: EasyPayOrderInfo,
+)
+
+@JsonIgnoreProperties(ignoreUnknown = true)
+data class EasyPayWebpayResponse(
+    val resCd: String,
+    val resMsg: String?,
+    val authPageUrl: String?,
+)
+
 data class EasyPayBillingKeyIssueRequest(
     val mallId: String,
     val shopTransactionId: String,

@@ -11,6 +11,11 @@ import org.springframework.web.bind.annotation.RequestBody
     configuration = [EasyPayFeignConfig::class],
 )
 interface EasyPayClient {
+    @PostMapping("/api/ep9/trades/webpay", consumes = [MediaType.APPLICATION_JSON_VALUE])
+    fun registerWebpay(
+        @RequestBody body: EasyPayWebpayRequest,
+    ): EasyPayWebpayResponse
+
     @PostMapping("/api/ep9/trades/approval", consumes = [MediaType.APPLICATION_JSON_VALUE])
     fun issueBillingKey(
         @RequestBody body: EasyPayBillingKeyIssueRequest,

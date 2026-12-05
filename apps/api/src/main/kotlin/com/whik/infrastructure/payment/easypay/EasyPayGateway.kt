@@ -11,6 +11,8 @@ import com.whik.domain.payment.IssuedBillingKey
 import com.whik.domain.payment.PaymentGateway
 import com.whik.domain.payment.PgProvider
 import com.whik.domain.payment.PgResult
+import com.whik.domain.payment.RegistrationStart
+import com.whik.domain.payment.RegistrationStartRequest
 import com.whik.infrastructure.payment.PgCallGuard
 import com.whik.support.crypto.HmacSha256
 import org.springframework.stereotype.Component
@@ -25,6 +27,34 @@ class EasyPayGateway(
     private val guard: PgCallGuard,
 ) : PaymentGateway {
     override val provider = PgProvider.EASYPAY
+
+    /**
+     * 빌키 발급용 결제창을 요청해 등록창 주소를 받는다 (결제수단 81: 빌키 발급, 금액 0).
+     * TODO: 요청 필드 구성은 KICC 문서 기준이며 테스트 MID로 실제 호출해 확인해야 한다 (미검증)
+     */
+    override fun startBillingKeyRegistration(request: RegistrationStartRequest): PgResult<RegistrationStart> =
+        guard.call(CIRCUIT_BREAKER) {
+            val response =
+                client.registerWebpay(
+                    EasyPayWebpayRequest(
+                        mallId = properties.mallId,
+                        payMethodTypeCode = PAY_METHOD_BILLING_KEY,
+                        currency = CURRENCY_KRW,
+                        amount = 0,
+                        clientTypeCode = CLIENT_TYPE_STANDARD,
+                        returnUrl = properties.returnUrl,
+                        shopOrderNo = request.orderId,
+                        deviceTypeCode = DEVICE_MOBILE,
+                        orderInfo = EasyPayOrderInfo(REGISTRATION_GOODS_NAME),
+                    ),
+                )
+            val url = response.authPageUrl
+            when {
+                response.resCd != SUCCESS -> PgResult.Declined(response.resCd, response.resMsg.orEmpty())
+                url.isNullOrBlank() -> PgResult.Unknown("등록창 응답에 주소가 없다")
+                else -> PgResult.Success(RegistrationStart(customerKey = null, authPageUrl = url))
+            }
+        }
 
     override fun issueBillingKey(request: BillingKeyIssueRequest): PgResult<IssuedBillingKey> {
         val orderNo = requireNotNull(request.orderId) { "이지페이 빌링키 발급에는 등록 주문 번호가 필요하다" }
@@ -137,6 +167,10 @@ class EasyPayGateway(
         const val CIRCUIT_BREAKER = "easypay"
         private const val SUCCESS = "0000"
         private const val CURRENCY_KRW = "00"
+        private const val PAY_METHOD_BILLING_KEY = "81"
+        private const val CLIENT_TYPE_STANDARD = "00"
+        private const val DEVICE_MOBILE = "mobile"
+        private const val REGISTRATION_GOODS_NAME = "휙 결제수단 등록"
         private const val REVISE_FULL_CANCEL = "40"
         private const val REVISE_PARTIAL_CANCEL_CARD = "32"
         private val SEOUL: ZoneId = ZoneId.of("Asia/Seoul")

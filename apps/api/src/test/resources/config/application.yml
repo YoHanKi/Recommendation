@@ -7,3 +7,9 @@ whik:
       v1: tWePm7/WorgFNTptZdKsZ5Ky/nUSGlssguAFtUAK7SM=
       v2: 240sMQfj54V17Du2smR0V63K4WQet0PIXIKjPxi6wNw=
     blind-index-key: UTEVdM7TeWumYiV4UCB25JHPNYPc9c3DOWgfUW4g7eQ=
+  pg:
+    toss:
+      secret-key: test_sk_dummy
+    easypay:
+      mall-id: T0000001
+      secret-key: easypay-test-secret

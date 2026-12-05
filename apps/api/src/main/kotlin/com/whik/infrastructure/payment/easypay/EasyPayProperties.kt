@@ -10,6 +10,8 @@ class EasyPayProperties(
     val baseUrl: String,
     val mallId: String = "",
     val secretKey: String = "",
+    /** 이용자가 등록창에서 카드 인증을 마친 뒤 돌아올 주소 */
+    val returnUrl: String = "",
 ) {
     override fun toString(): String = "EasyPayProperties(baseUrl=$baseUrl, mallId=$mallId, secretKey=****)"
 }

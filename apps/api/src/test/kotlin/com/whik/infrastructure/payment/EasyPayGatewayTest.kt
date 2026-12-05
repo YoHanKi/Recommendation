@@ -12,6 +12,8 @@ import com.whik.domain.payment.BillingKey
 import com.whik.domain.payment.CancelRequest
 import com.whik.domain.payment.Cancellation
 import com.whik.domain.payment.PgResult
+import com.whik.domain.payment.RegistrationStart
+import com.whik.domain.payment.RegistrationStartRequest
 import com.whik.infrastructure.payment.easypay.EasyPayGateway
 import com.whik.support.crypto.HmacSha256
 import org.assertj.core.api.Assertions.assertThat
@@ -25,6 +27,25 @@ class EasyPayGatewayTest : PgWireMockTestSupport() {
 
     private val secret = "easypay-test-secret"
     private val approvePath = "/api/trades/approval/batch"
+
+    @Test
+    fun `카드 등록 시작 - 빌키 발급 결제창(결제수단 81, 금액 0)을 요청해 등록창 주소를 받는다`() {
+        wireMock.stubFor(
+            post(urlPathEqualTo("/api/ep9/trades/webpay")).willReturn(
+                okJson("""{"resCd":"0000","resMsg":"정상","authPageUrl":"https://testsp.easypay.co.kr/auth/abc"}"""),
+            ),
+        )
+
+        val result = gateway.startBillingKeyRegistration(RegistrationStartRequest(orderId = "reg-order-1", customerKey = null))
+
+        assertThat(result).isEqualTo(PgResult.Success(RegistrationStart(null, "https://testsp.easypay.co.kr/auth/abc")))
+        wireMock.verify(
+            postRequestedFor(urlPathEqualTo("/api/ep9/trades/webpay"))
+                .withRequestBody(matchingJsonPath("$.payMethodTypeCode", com.github.tomakehurst.wiremock.client.WireMock.equalTo("81")))
+                .withRequestBody(matchingJsonPath("$.amount", com.github.tomakehurst.wiremock.client.WireMock.equalTo("0")))
+                .withRequestBody(matchingJsonPath("$.shopOrderNo", com.github.tomakehurst.wiremock.client.WireMock.equalTo("reg-order-1"))),
+        )
+    }
 
     @Test
     fun `승인 성공 - 메시지 인증 값이 맞으면 승인 결과를 돌려준다`() {

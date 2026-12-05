@@ -21,4 +21,11 @@ enum class ErrorCode(
     UNDER_AGE(HttpStatus.FORBIDDEN, "가입 가능한 나이가 아닙니다"),
     ALREADY_JOINED(HttpStatus.CONFLICT, "이미 가입한 회원입니다"),
     UNIQUE_ID_CONSENT_REQUIRED(HttpStatus.BAD_REQUEST, "고유식별정보 처리에 동의해야 운전면허를 등록할 수 있습니다"),
+
+    // 카드·PG
+    PAYMENT_METHOD_REGISTRATION_NOT_FOUND(HttpStatus.NOT_FOUND, "카드 등록 요청을 찾을 수 없습니다"),
+    PAYMENT_METHOD_NOT_FOUND(HttpStatus.NOT_FOUND, "카드를 찾을 수 없습니다"),
+    PG_DECLINED(HttpStatus.UNPROCESSABLE_CONTENT, "결제사가 요청을 거절했습니다"),
+    PG_RESULT_UNKNOWN(HttpStatus.SERVICE_UNAVAILABLE, "결제사 처리 결과를 확인하지 못했습니다. 잠시 후 다시 확인해 주세요"),
+    PG_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "결제사에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요"),
 }
