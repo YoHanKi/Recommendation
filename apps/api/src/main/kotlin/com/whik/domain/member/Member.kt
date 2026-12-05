@@ -50,7 +50,33 @@ class Member private constructor(
     var withdrawnAt: Instant? = null
         protected set
 
+    /** 이용 정지가 끝나는 시각. 지나면 배치 없이 이용 가능으로 본다 */
+    var suspendedUntil: Instant? = null
+        protected set
+
     fun isActive(): Boolean = status == MemberStatus.ACTIVE
+
+    /** [at]에 이용할 수 있는가. 정지 기간이 지났으면 상태를 바꾸지 않아도 이용 가능이다 */
+    fun isActiveAt(at: Instant): Boolean = isActive() || (isSuspended() && !at.isBefore(checkNotNull(suspendedUntil)))
+
+    fun isSuspendedAt(at: Instant): Boolean = isSuspended() && at.isBefore(checkNotNull(suspendedUntil))
+
+    /** 화면에 보일 상태: 정지 기간이 지났으면 ACTIVE */
+    fun displayStatusAt(at: Instant): MemberStatus = if (isSuspended() && !isSuspendedAt(at)) MemberStatus.ACTIVE else status
+
+    fun suspend(until: Instant) {
+        check(status != MemberStatus.WITHDRAWN) { "탈퇴한 회원이다" }
+        status = MemberStatus.SUSPENDED
+        suspendedUntil = until
+    }
+
+    fun liftSuspension() {
+        if (!isSuspended()) return
+        status = MemberStatus.ACTIVE
+        suspendedUntil = null
+    }
+
+    private fun isSuspended(): Boolean = status == MemberStatus.SUSPENDED
 
     /** 탈퇴. 개인정보 파기는 MemberWithdrawal이 함께 한다 */
     fun withdraw(at: Instant) {

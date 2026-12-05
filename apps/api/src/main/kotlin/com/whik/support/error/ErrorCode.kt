@@ -32,6 +32,7 @@ enum class ErrorCode(
 
     // 대여
     MEMBER_NOT_ACTIVE(HttpStatus.FORBIDDEN, "이용할 수 없는 회원입니다"),
+    MEMBER_SUSPENDED(HttpStatus.FORBIDDEN, "이용 정지 중입니다"),
     LICENSE_REQUIRED(HttpStatus.FORBIDDEN, "유효한 운전면허를 등록해야 합니다"),
     PAYMENT_METHOD_REQUIRED(HttpStatus.FORBIDDEN, "결제 카드를 등록해야 합니다"),
     UNPAID_RENTAL_EXISTS(HttpStatus.FORBIDDEN, "미납 요금을 먼저 결제해야 합니다"),

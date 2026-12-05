@@ -71,6 +71,11 @@ whik:
     scheduling:
       enabled: true
       generate-delay: 60s
+  # 자동 이용 정지 기준 (가정값): window 안에 위반 threshold회 이상이면 suspension 동안 정지
+  penalty:
+    window: 90d
+    threshold: 3
+    suspension: 30d
   # 보존 기한 파기 (재가입 제한 30일, 위치 보고 6개월)
   privacy:
     scheduling:

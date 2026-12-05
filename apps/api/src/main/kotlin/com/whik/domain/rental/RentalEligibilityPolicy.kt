@@ -24,7 +24,9 @@ object RentalEligibilityPolicy {
         hasActiveRental: Boolean,
         now: Instant,
     ) {
-        if (member == null || !member.isActive() || identity == null) throw WhikException(ErrorCode.MEMBER_NOT_ACTIVE)
+        if (member == null || identity == null) throw WhikException(ErrorCode.MEMBER_NOT_ACTIVE)
+        if (member.isSuspendedAt(now)) throw WhikException(ErrorCode.MEMBER_SUSPENDED)
+        if (!member.isActiveAt(now)) throw WhikException(ErrorCode.MEMBER_NOT_ACTIVE)
         if (identity.ageAt(ServiceTime.dateOf(now)) < JoinPolicy.MINIMUM_AGE) throw WhikException(ErrorCode.UNDER_AGE)
         if (license == null || !license.isValidAt(now)) throw WhikException(ErrorCode.LICENSE_REQUIRED)
         if (paymentMethod == null || !paymentMethod.isActive()) throw WhikException(ErrorCode.PAYMENT_METHOD_REQUIRED)

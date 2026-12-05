@@ -19,11 +19,12 @@ class MemberResult private constructor() {
             fun of(
                 member: Member,
                 identity: IdentityVerification,
+                now: Instant,
             ): Detail =
                 Detail(
                     memberId = member.id,
                     memberKey = member.memberKey,
-                    status = member.status.name,
+                    status = member.displayStatusAt(now).name,
                     maskedName = identity.name.masked(),
                     maskedPhone = identity.phone.masked(),
                 )

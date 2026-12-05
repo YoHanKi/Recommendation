@@ -58,7 +58,7 @@ class JoinService(
             val identity = identityRepository.save(IdentityVerification.of(member.id, verified, identityIndexer, now))
             referrer?.let { referralRepository.save(Referral.of(it.id, member.id, now)) }
             eventPublisher.publishEvent(MemberJoined(member.id))
-            MemberResult.Detail.of(member, identity)
+            MemberResult.Detail.of(member, identity, now)
         }
     }
 }
