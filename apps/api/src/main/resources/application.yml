@@ -4,6 +4,11 @@ spring:
   jpa:
     # 트랜잭션 밖(뷰 렌더링·직렬화)에서 지연 로딩하지 않는다. 트랜잭션 경계는 application 계층의 서비스가 정한다.
     open-in-view: false
+    hibernate:
+      # 테이블은 Flyway가 만든다. Hibernate는 엔티티와 스키마가 맞는지 기동 시 검사만 한다
+      ddl-auto: validate
+  flyway:
+    locations: classpath:db/migration
   cloud:
     openfeign:
       client:

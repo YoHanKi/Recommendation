@@ -7,8 +7,12 @@ plugins {
 dependencies {
     implementation(platform(libs.spring.cloud.dependencies))
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
+    implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("tools.jackson.module:jackson-module-kotlin")
+    // 스키마는 Flyway 마이그레이션으로 만들고, Hibernate는 검증(validate)만 한다
+    implementation("org.springframework.boot:spring-boot-starter-flyway")
+    implementation("org.flywaydb:flyway-database-postgresql")
     // PG 연동: HTTP 클라이언트(OpenFeign)와 서킷 브레이커(Resilience4j)
     implementation("org.springframework.cloud:spring-cloud-starter-openfeign")
     implementation("io.github.resilience4j:resilience4j-spring-boot4")
@@ -20,8 +24,10 @@ dependencies {
     developmentOnly("org.springframework.boot:spring-boot-docker-compose")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
     testImplementation("org.testcontainers:testcontainers-postgresql")
+    testImplementation("org.awaitility:awaitility-kotlin")
     testImplementation(libs.wiremock.standalone)
 }
