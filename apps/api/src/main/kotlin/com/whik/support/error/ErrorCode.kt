@@ -42,6 +42,12 @@ enum class ErrorCode(
     COMMAND_NOT_FOUND(HttpStatus.NOT_FOUND, "명령을 찾을 수 없습니다"),
     COMMAND_EXPIRED(HttpStatus.CONFLICT, "응답 시간이 지난 명령입니다"),
 
+    // 운영 작업·고장 신고
+    TASK_NOT_FOUND(HttpStatus.NOT_FOUND, "작업을 찾을 수 없습니다"),
+    TASK_NOT_ASSIGNABLE(HttpStatus.CONFLICT, "이미 다른 운영자가 맡았거나 끝난 작업입니다"),
+    TASK_NOT_ASSIGNED_TO_OPERATOR(HttpStatus.CONFLICT, "맡은 작업이 아닙니다"),
+    RELOCATION_POSITION_REQUIRED(HttpStatus.BAD_REQUEST, "재배치 작업은 옮긴 위치가 필요합니다"),
+
     // 지오펜스
     ZONE_NOT_FOUND(HttpStatus.NOT_FOUND, "구역을 찾을 수 없습니다"),
     RETURN_OUTSIDE_SERVICE_AREA(HttpStatus.CONFLICT, "운영 구역 밖에서는 반납할 수 없습니다"),

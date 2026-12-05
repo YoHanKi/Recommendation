@@ -65,6 +65,11 @@ class Device private constructor(
     var registeredAt: Instant = registeredAt
         protected set
 
+    /** 마지막으로 대여가 끝난 시각 (없으면 등록 시각). 장기 미대여 판정에 쓴다 */
+    @Column(nullable = false)
+    var idleSince: Instant = registeredAt
+        protected set
+
     fun isRentable(): Boolean = status == DeviceStatus.AVAILABLE
 
     fun isInUse(): Boolean = status == DeviceStatus.IN_USE
@@ -74,10 +79,14 @@ class Device private constructor(
         status = DeviceStatus.IN_USE
     }
 
-    fun endRental(position: GeoPoint) {
+    fun endRental(
+        position: GeoPoint,
+        at: Instant,
+    ) {
         check(status == DeviceStatus.IN_USE) { "대여 중인 기기가 아니다: $status" }
         this.position = position
         status = statusFor(batteryLevel)
+        idleSince = at
     }
 
     /** 잠금 해제 실패·응답 없음으로 대여가 취소됐다. 자리는 그대로, 다시 대여할 수 있게 된다 */
@@ -89,6 +98,34 @@ class Device private constructor(
     /** 잠금 실패·응답 없음. 대여 목록에서 빼고 점검을 기다린다. 이미 다시 대여 중이면 건드리지 않는다 */
     fun markNeedsInspection() {
         if (status == DeviceStatus.AVAILABLE || status == DeviceStatus.LOW_BATTERY) status = DeviceStatus.MAINTENANCE
+    }
+
+    /** 고장 신고: 대여 목록에서 빼고 수리를 기다린다. 대여 중이면 대여가 끝난 뒤에 부른다 */
+    fun stopForRepair() {
+        check(status != DeviceStatus.IN_USE) { "대여 중에는 대여를 중지할 수 없다" }
+        status = DeviceStatus.MAINTENANCE
+    }
+
+    /** 점검·수리 완료: 다시 대여할 수 있게 한다 (배터리에 따라 AVAILABLE / LOW_BATTERY) */
+    fun restoreToService() {
+        if (status == DeviceStatus.MAINTENANCE) status = statusFor(batteryLevel)
+    }
+
+    /** 배터리 교체 완료 */
+    fun swapBattery(level: Int) {
+        require(level in 0..100) { "배터리 범위 밖" }
+        batteryLevel = level
+        if (status == DeviceStatus.AVAILABLE || status == DeviceStatus.LOW_BATTERY) status = statusFor(level)
+    }
+
+    /** 재배치 완료: 운영자가 옮긴 위치. 대여 중인 기기는 옮길 수 없다 */
+    fun relocate(
+        position: GeoPoint,
+        at: Instant,
+    ) {
+        check(status != DeviceStatus.IN_USE) { "대여 중인 기기는 옮길 수 없다" }
+        this.position = position
+        idleSince = at
     }
 
     /** 원하는 제한 속도가 지금 내려 둔 값과 다르면 바꾸고 true (명령을 보내야 한다) */

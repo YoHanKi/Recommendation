@@ -14,6 +14,9 @@ whik:
   command:
     scheduling:
       enabled: false
+  operation:
+    scheduling:
+      enabled: false
   pg:
     toss:
       secret-key: test_sk_dummy

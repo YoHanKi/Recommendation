@@ -68,6 +68,10 @@ class Rental private constructor(
     var endedAt: Instant? = null
         protected set
 
+    @Enumerated(EnumType.STRING)
+    var endReason: RentalEndReason? = null
+        protected set
+
     @Embedded
     @AttributeOverrides(
         AttributeOverride(name = "latitude", column = Column(name = "start_latitude", nullable = false)),
@@ -127,11 +131,32 @@ class Rental private constructor(
     ): RentalEnded {
         ensureOwnedBy(memberId)
         ensureActive()
+        return finish(endedAt, position, fare, RentalEndReason.RETURNED)
+    }
+
+    /** 대여 중 고장 신고: 기기의 마지막 보고 위치에서 끝내고 요금은 받지 않는다 (요금 항목 모두 0원 → 결제 0원) */
+    fun endByFault(
+        memberId: Long,
+        endedAt: Instant,
+        position: GeoPoint,
+    ): RentalEnded {
+        ensureOwnedBy(memberId)
+        ensureActive()
+        return finish(endedAt, position, Fare(0, 0, 0), RentalEndReason.FAULT)
+    }
+
+    private fun finish(
+        endedAt: Instant,
+        position: GeoPoint,
+        fare: Fare,
+        reason: RentalEndReason,
+    ): RentalEnded {
         this.status = RentalStatus.ENDED
         this.endedAt = endedAt
         this.endPosition = position
         this.fare = fare
-        return RentalEnded(id, this.memberId, deviceId, fare.total)
+        this.endReason = reason
+        return RentalEnded(id, memberId, deviceId, fare.total)
     }
 
     /** 결제할 금액 (반납해서 요금이 확정된 뒤에만) */

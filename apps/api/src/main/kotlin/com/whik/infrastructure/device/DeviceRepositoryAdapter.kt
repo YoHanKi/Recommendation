@@ -5,7 +5,9 @@ import com.whik.domain.common.GeoPoint
 import com.whik.domain.device.Device
 import com.whik.domain.device.DeviceRepository
 import com.whik.domain.device.DeviceStatus
+import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Repository
+import java.time.Instant
 
 @Repository
 class DeviceRepositoryAdapter(
@@ -16,6 +18,19 @@ class DeviceRepositoryAdapter(
     override fun findById(id: Long): Device? = jpa.findById(id).orElse(null)
 
     override fun existsBySerialNumber(serialNumber: String): Boolean = jpa.existsBySerialNumber(serialNumber)
+
+    override fun findTaskCandidateIds(
+        noSignalBefore: Instant,
+        idleBefore: Instant,
+        limit: Int,
+    ): List<Long> =
+        jpa.findTaskCandidateIds(
+            listOf(DeviceStatus.LOW_BATTERY, DeviceStatus.MAINTENANCE),
+            DeviceStatus.AVAILABLE,
+            noSignalBefore,
+            idleBefore,
+            PageRequest.of(0, limit),
+        )
 
     /** 사각형 범위로 후보를 고른 뒤, 실제 거리로 반경 밖(사각형 모서리)을 걸러내고 가까운 순으로 자른다. */
     override fun findRentableNear(

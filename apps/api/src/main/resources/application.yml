@@ -66,6 +66,11 @@ whik:
     scheduling:
       enabled: true
       timeout-check-delay: 5s
+  # 운영 작업 규칙 검사 (배터리 부족, 대여 중지, 통신 끊김, 장기 미대여)
+  operation:
+    scheduling:
+      enabled: true
+      generate-delay: 60s
 
 # PG별 서킷 브레이커. 기본값만 잡아 둔 상태이며 값은 실측으로 조정한다.
 resilience4j:

@@ -29,7 +29,7 @@ class DeviceTest {
         device.applyReport(here, 10, t0.plusSeconds(60))
         assertThat(device.status).isEqualTo(DeviceStatus.IN_USE)
 
-        device.endRental(here)
+        device.endRental(here, t0)
         assertThat(device.status).isEqualTo(DeviceStatus.LOW_BATTERY)
     }
 

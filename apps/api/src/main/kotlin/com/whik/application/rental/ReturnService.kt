@@ -60,7 +60,7 @@ class ReturnService(
 
         val fare = FareCalculator.calculate(policy, rental.rideStartedAt(), now)
         val ended = rental.end(memberId, now, position, fare.withDiscount(redeemCoupon(rental, fare, policy, now)))
-        device.endRental(position)
+        device.endRental(position, now)
         commandRepository.save(DeviceCommand.lock(device.id, rental.id, now))
         eventPublisher.publishEvent(ended)
         return RentalResult.Detail.of(rental, payment = null)

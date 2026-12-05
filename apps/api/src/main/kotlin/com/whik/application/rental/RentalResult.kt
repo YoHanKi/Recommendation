@@ -12,6 +12,7 @@ class RentalResult private constructor() {
         val requestedAt: Instant,
         val startedAt: Instant?,
         val endedAt: Instant?,
+        val endReason: String?,
         val fare: Fare?,
         val payment: Payment?,
     ) {
@@ -27,6 +28,7 @@ class RentalResult private constructor() {
                     requestedAt = rental.requestedAt,
                     startedAt = rental.startedAt,
                     endedAt = rental.endedAt,
+                    endReason = rental.endReason?.name,
                     fare = rental.fare?.let { Fare(it.unlockFee, it.rideFee, it.nightSurcharge, it.discount, it.total) },
                     payment = payment,
                 )

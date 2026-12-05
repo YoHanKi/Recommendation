@@ -1,5 +1,6 @@
 package com.whik.presentation.rental
 
+import com.whik.application.rental.FaultEndService
 import com.whik.application.rental.RentService
 import com.whik.application.rental.RentalQueryService
 import com.whik.application.rental.ReturnService
@@ -20,6 +21,7 @@ class RentalController(
     private val rentService: RentService,
     private val returnService: ReturnService,
     private val rentalQueryService: RentalQueryService,
+    private val faultEndService: FaultEndService,
 ) : RentalApiSpec {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -35,6 +37,13 @@ class RentalController(
         @Valid @RequestBody request: RentalRequest.Return,
     ): RentalResponse.Detail =
         RentalResponse.Detail.from(returnService.returnDevice(memberId, rentalId, request.latitude!!, request.longitude!!))
+
+    @PostMapping("/{rentalId}/fault")
+    override fun reportFault(
+        @CurrentMemberId memberId: Long,
+        @PathVariable rentalId: Long,
+        @Valid @RequestBody request: RentalRequest.ReportFault,
+    ): RentalResponse.Detail = RentalResponse.Detail.from(faultEndService.endByFault(memberId, rentalId, request.toCommand()))
 
     @GetMapping("/{rentalId}")
     override fun get(

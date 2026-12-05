@@ -45,6 +45,22 @@ interface RentalApiSpec {
         request: RentalRequest.Return,
     ): RentalResponse.Detail
 
+    @Operation(
+        summary = "대여 중 고장 신고",
+        description = "기기의 마지막 보고 위치에서 대여를 바로 끝낸다 (반납 구역 검사 없음). 요금은 받지 않고(요금 항목 모두 0원) 묶인 쿠폰은 돌려준다. " +
+            "기기는 대여를 중지하고 수리 작업이 생긴다.",
+    )
+    @ApiResponse(responseCode = "200", description = "대여 종료 (endReason은 내역에 남는다)")
+    @ApiResponse(responseCode = "400", description = "INVALID_REQUEST: 알 수 없는 고장 분류")
+    @ApiResponse(responseCode = "401", description = "MEMBER_ID_HEADER_MISSING")
+    @ApiResponse(responseCode = "404", description = "RENTAL_NOT_FOUND")
+    @ApiResponse(responseCode = "409", description = "RENTAL_NOT_ACTIVE")
+    fun reportFault(
+        memberId: Long,
+        rentalId: Long,
+        request: RentalRequest.ReportFault,
+    ): RentalResponse.Detail
+
     @Operation(summary = "대여 내역", description = "요금 항목과 결제 상태. 본인 것만 볼 수 있다.")
     @ApiResponse(responseCode = "200", description = "조회됨")
     @ApiResponse(responseCode = "401", description = "MEMBER_ID_HEADER_MISSING")
