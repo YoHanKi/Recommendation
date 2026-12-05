@@ -133,6 +133,13 @@
   - 요금에 할인 항목(`fare_discount`) 추가. 전액 할인이면 결제 금액 0원이라 PG를 부르지 않고 승인으로 끝난다 (기존 `Payment.create` 규칙)
   - **트러블슈팅** 결제 누락 스캔 테스트가 실패: 테스트가 SQL로 직접 넣는 대여에 새 컬럼 `fare_discount`가 빠져 요금 항목 중 할인만 null → 결제가 시작되지 않음. 테스트 INSERT를 스키마에 맞춤 (운영 데이터는 마이그레이션이 0으로 채움)
   - **예상과 다른 것** DIVE를 쓰다가 내 코드의 결함을 발견: 환영 쿠폰 발급이 `runCatching`으로 DB 오류까지 삼키고 있었다. DB 오류는 트랜잭션을 rollback-only로 만들어, 커밋 때 다른 쿠폰 발급까지 롤백된다. 도메인 예외만 잡도록 고침
+- 2026-12-05 기기 잠금 해제·잠금·속도 제한 명령 구현 → [ADR-0008](adr/0008-device-command-delivery.md), [DIVE-05](deep-dive/DIVE-05-device-command-delivery.md)
+  - 결정 (사용자 선택): 명령은 기기가 폴링으로 가져감(MQTT는 Phase 3 측정 후 비교), 과금은 잠금 해제 응답 시각부터, 반납은 요청 때 확정하고 잠금은 뒤따름, 감속 구역 명령 포함
+  - 대여 상태에 UNLOCKING·CANCELED 추가, 요청 시각(`requested_at`)과 과금 시작 시각(`started_at`) 분리
+  - 명령 결과를 대여·기기·쿠폰에 반영하는 규칙은 정책 object `CommandCompletion`
+  - **트러블슈팅** 잠금 실패 테스트에서 같은 회원이 반납 직후 다시 빌리지 못함: PG 응답을 흉내 내지 않아 반납 결제가 거절 → 미납(`UNPAID_RENTAL_EXISTS`). 테스트를 다른 회원으로 바꿈. 반납 후 결제가 비동기라 "반납 직후 다음 대여"가 결제 결과에 달려 있다는 점을 다시 확인
+  - **예상과 다른 것** 기기 응답과 시간 초과 배치가 같은 명령을 동시에 처리하면 대여가 ACTIVE·CANCELED 중 커밋 순서대로 남는다. 배치를 넣으며 설계로 만든 경합이라 결제와 같은 기준으로 `@Version` 추가, 충돌은 409 `CONCURRENT_UPDATE` (동시 실행 테스트는 미검증)
+  - 이름 충돌: application 입력 컨테이너 `DeviceCommand`와 엔티티 `domain.command.DeviceCommand`. 지금은 import 충돌을 피해 두고, 다시 부딪히면 엔티티 이름 변경 검토
 
 ### 설계 리뷰 질문 ✋
 
