@@ -50,4 +50,6 @@
 
 ## 딥다이브
 
+> 2026-12-05 (사용자 결정): Phase 3에서 관련 측정·작업을 할 때 함께 쓴다. 그때까지 이 ADR은 닫지 않는다.
+
 TBD. DIVE 없이 이 ADR을 닫지 않는다. 후보: `@TransactionalEventListener`의 실행 시점과 실패 시 동작, `@Async` 스레드 풀과 종료 시 대기, JPA 낙관적 락(`@Version`)의 UPDATE 조건과 예외, Phase 3 서버 강제 종료 실험(EXP).
