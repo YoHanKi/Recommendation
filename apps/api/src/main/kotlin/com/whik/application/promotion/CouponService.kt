@@ -37,13 +37,19 @@ class CouponService(
         return coupons.map { PromotionResult.Coupon.of(it, policies.getValue(it.policyId), now) }
     }
 
-    /** 가입 환영 쿠폰. 발급 기간이 아니거나 소진된 정책은 건너뛴다 */
+    /**
+     * 가입 환영 쿠폰. 소진된 정책처럼 도메인이 거절한 발급만 건너뛴다.
+     * DB 오류는 삼키지 않는다. 트랜잭션이 rollback-only가 되어 다른 쿠폰까지 롤백되므로 그대로 실패시킨다.
+     */
     @Transactional
     fun issueWelcome(memberId: Long) {
         val now = clock.instant()
         policyRepository.findActiveByIssueType(IssueType.WELCOME).filter { it.isIssuableAt(now) }.forEach { policy ->
-            runCatching { issue(policy, memberId) }
-                .onFailure { log.info("가입 쿠폰 발급 건너뜀 policyId={} reason={}", policy.id, (it as? WhikException)?.errorCode ?: it.javaClass.simpleName) }
+            try {
+                issue(policy, memberId)
+            } catch (e: WhikException) {
+                log.info("가입 쿠폰 발급 건너뜀 policyId={} reason={}", policy.id, e.errorCode)
+            }
         }
     }
 
