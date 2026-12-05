@@ -65,6 +65,22 @@ abstract class ApiTestSupport {
         wireMock.resetAll()
         circuitBreakerRegistry.allCircuitBreakers.forEach { it.reset() }
         clock.set(TestClockConfiguration.DEFAULT_NOW)
+        // 반납은 운영 구역 안에서만 된다. 테스트 좌표(서울)를 덮는 운영 구역을 기본으로 둔다
+        registerZone("서울 운영 구역", "OPERATION_AREA", SEOUL_SERVICE_AREA)
+    }
+
+    /** 구역을 등록하고 ID를 돌려준다. [vertices]는 (위도, 경도) 목록 */
+    fun registerZone(
+        name: String,
+        type: String,
+        vertices: List<Pair<Double, Double>>,
+        speedLimitKmh: Int? = null,
+    ): Long {
+        val points = vertices.joinToString { (lat, lng) -> """{"latitude":$lat,"longitude":$lng}""" }
+        return postJson(
+            "/api/v1/zones",
+            """{"name":"$name","type":"$type","vertices":[$points],"speedLimitKmh":${speedLimitKmh ?: "null"}}""",
+        ).read("$.zoneId").toLong()
     }
 
     fun postJson(
@@ -146,6 +162,9 @@ abstract class ApiTestSupport {
 
     companion object {
         private val KEEP_TABLES = listOf("flyway_schema_history", "fare_policies")
+
+        /** 서울을 덮는 사각형 (위도 37.40~37.70, 경도 126.80~127.20) */
+        val SEOUL_SERVICE_AREA = listOf(37.40 to 126.80, 37.40 to 127.20, 37.70 to 127.20, 37.70 to 126.80)
 
         @JvmStatic
         val wireMock: WireMockServer = WireMockServer(options().dynamicPort()).apply { start() }

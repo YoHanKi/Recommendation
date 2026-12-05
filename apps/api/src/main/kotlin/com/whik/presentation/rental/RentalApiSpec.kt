@@ -33,7 +33,10 @@ interface RentalApiSpec {
     @ApiResponse(responseCode = "200", description = "반납됨 (status ENDED, 요금 확정)")
     @ApiResponse(responseCode = "401", description = "MEMBER_ID_HEADER_MISSING")
     @ApiResponse(responseCode = "404", description = "RENTAL_NOT_FOUND: 없거나 남의 대여")
-    @ApiResponse(responseCode = "409", description = "RENTAL_NOT_ACTIVE: 이미 반납함")
+    @ApiResponse(
+        responseCode = "409",
+        description = "RENTAL_NOT_ACTIVE: 이미 반납함 / RETURN_OUTSIDE_SERVICE_AREA, RETURN_IN_NO_PARKING_ZONE: 반납할 수 없는 위치 (대여는 계속되고 요금도 계속 오른다)",
+    )
     fun returnDevice(
         memberId: Long,
         rentalId: Long,

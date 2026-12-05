@@ -37,6 +37,11 @@ enum class ErrorCode(
     RENTAL_NOT_ACTIVE(HttpStatus.CONFLICT, "이미 반납한 대여입니다"),
     FARE_POLICY_NOT_FOUND(HttpStatus.INTERNAL_SERVER_ERROR, "요금 정책을 찾을 수 없습니다"),
 
+    // 지오펜스
+    ZONE_NOT_FOUND(HttpStatus.NOT_FOUND, "구역을 찾을 수 없습니다"),
+    RETURN_OUTSIDE_SERVICE_AREA(HttpStatus.CONFLICT, "운영 구역 밖에서는 반납할 수 없습니다"),
+    RETURN_IN_NO_PARKING_ZONE(HttpStatus.CONFLICT, "주차 금지 구역에서는 반납할 수 없습니다"),
+
     // 카드·PG
     PAYMENT_METHOD_REGISTRATION_NOT_FOUND(HttpStatus.NOT_FOUND, "카드 등록 요청을 찾을 수 없습니다"),
     PAYMENT_METHOD_NOT_FOUND(HttpStatus.NOT_FOUND, "카드를 찾을 수 없습니다"),
