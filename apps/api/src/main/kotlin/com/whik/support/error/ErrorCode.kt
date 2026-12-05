@@ -22,6 +22,11 @@ enum class ErrorCode(
     ALREADY_JOINED(HttpStatus.CONFLICT, "이미 가입한 회원입니다"),
     UNIQUE_ID_CONSENT_REQUIRED(HttpStatus.BAD_REQUEST, "고유식별정보 처리에 동의해야 운전면허를 등록할 수 있습니다"),
 
+    // 기기
+    DEVICE_NOT_FOUND(HttpStatus.NOT_FOUND, "기기를 찾을 수 없습니다"),
+    DEVICE_ALREADY_REGISTERED(HttpStatus.CONFLICT, "이미 등록된 기기입니다"),
+    DEVICE_NOT_RENTABLE(HttpStatus.CONFLICT, "지금 대여할 수 없는 기기입니다"),
+
     // 카드·PG
     PAYMENT_METHOD_REGISTRATION_NOT_FOUND(HttpStatus.NOT_FOUND, "카드 등록 요청을 찾을 수 없습니다"),
     PAYMENT_METHOD_NOT_FOUND(HttpStatus.NOT_FOUND, "카드를 찾을 수 없습니다"),

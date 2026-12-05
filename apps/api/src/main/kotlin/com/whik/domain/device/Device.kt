@@ -1,0 +1,136 @@
+package com.whik.domain.device
+
+import com.whik.domain.common.GeoPoint
+import com.whik.support.error.ErrorCode
+import com.whik.support.error.WhikException
+import jakarta.persistence.Column
+import jakarta.persistence.Embedded
+import jakarta.persistence.Entity
+import jakarta.persistence.EnumType
+import jakarta.persistence.Enumerated
+import jakarta.persistence.GeneratedValue
+import jakarta.persistence.GenerationType
+import jakarta.persistence.Id
+import jakarta.persistence.Table
+import java.time.Instant
+
+/**
+ * 공유 킥보드·자전거 한 대. 상태 전이 규칙은 모두 이 클래스 안에 있다.
+ *
+ * ```
+ * AVAILABLE ⇄ LOW_BATTERY   (보고된 배터리가 기준 미만/이상)
+ * AVAILABLE → IN_USE        (대여)
+ * IN_USE → AVAILABLE | LOW_BATTERY (반납, 배터리에 따라)
+ * ```
+ * MAINTENANCE, LOST는 운영 기능(MVP 이후)에서 쓴다.
+ */
+@Entity
+@Table(name = "devices")
+class Device private constructor(
+    serialNumber: String,
+    position: GeoPoint,
+    batteryLevel: Int,
+    registeredAt: Instant,
+) {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    var id: Long = 0L
+        protected set
+
+    @Column(nullable = false, unique = true, updatable = false)
+    var serialNumber: String = serialNumber
+        protected set
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    var status: DeviceStatus = statusFor(batteryLevel)
+        protected set
+
+    @Embedded
+    var position: GeoPoint = position
+        protected set
+
+    @Column(nullable = false)
+    var batteryLevel: Int = batteryLevel
+        protected set
+
+    var lastReportedAt: Instant? = null
+        protected set
+
+    @Column(nullable = false, updatable = false)
+    var registeredAt: Instant = registeredAt
+        protected set
+
+    fun isRentable(): Boolean = status == DeviceStatus.AVAILABLE
+
+    fun startRental() {
+        if (!isRentable()) throw WhikException(ErrorCode.DEVICE_NOT_RENTABLE)
+        status = DeviceStatus.IN_USE
+    }
+
+    fun endRental(position: GeoPoint) {
+        check(status == DeviceStatus.IN_USE) { "대여 중인 기기가 아니다: $status" }
+        this.position = position
+        status = statusFor(batteryLevel)
+    }
+
+    /**
+     * 기기 보고를 반영한다. 마지막 보고보다 이른 보고(늦게 도착한 보고)는 무시하고 false를 돌려준다.
+     * 대여 중에는 상태를 바꾸지 않고 위치·배터리만 갱신한다.
+     */
+    fun applyReport(
+        position: GeoPoint,
+        batteryLevel: Int,
+        reportedAt: Instant,
+    ): Boolean {
+        require(batteryLevel in 0..100) { "배터리 범위 밖" }
+        lastReportedAt?.let { if (!reportedAt.isAfter(it)) return false }
+
+        this.position = position
+        this.batteryLevel = batteryLevel
+        this.lastReportedAt = reportedAt
+        if (status == DeviceStatus.AVAILABLE || status == DeviceStatus.LOW_BATTERY) status = statusFor(batteryLevel)
+        return true
+    }
+
+    companion object {
+        /** 이 배터리(%) 미만이면 대여하지 않는다. 이 서비스의 가정값. */
+        const val LOW_BATTERY_THRESHOLD = 20
+
+        fun register(
+            serialNumber: String,
+            position: GeoPoint,
+            batteryLevel: Int,
+            at: Instant,
+        ): Device {
+            require(batteryLevel in 0..100) { "배터리 범위 밖" }
+            return Device(serialNumber, position, batteryLevel, at)
+        }
+
+        private fun statusFor(batteryLevel: Int): DeviceStatus =
+            if (batteryLevel < LOW_BATTERY_THRESHOLD) DeviceStatus.LOW_BATTERY else DeviceStatus.AVAILABLE
+    }
+}
+
+enum class DeviceStatus {
+    AVAILABLE,
+    IN_USE,
+    LOW_BATTERY,
+    MAINTENANCE,
+    LOST,
+}
+
+interface DeviceRepository {
+    fun save(device: Device): Device
+
+    fun findById(id: Long): Device?
+
+    fun existsBySerialNumber(serialNumber: String): Boolean
+
+    /** 반경 안의 대여 가능 기기를 가까운 순으로 최대 [limit]대 */
+    fun findRentableNear(
+        center: GeoPoint,
+        radiusMeters: Int,
+        limit: Int,
+    ): List<Device>
+}

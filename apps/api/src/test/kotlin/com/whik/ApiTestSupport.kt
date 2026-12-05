@@ -98,6 +98,17 @@ abstract class ApiTestSupport {
             .toLong()
     }
 
+    fun registerDevice(
+        serialNumber: String = "WHIK-0001",
+        latitude: Double = 37.5665,
+        longitude: Double = 126.9780,
+        batteryLevel: Int = 80,
+    ): Long =
+        postJson(
+            "/devices",
+            """{"serialNumber":"$serialNumber","latitude":$latitude,"longitude":$longitude,"batteryLevel":$batteryLevel}""",
+        ).read("$.deviceId").toLong()
+
     /** 대여 자격을 모두 갖춘 회원 (가입 + 면허 + 카드) */
     fun readyMember(
         name: String = "홍길동",
