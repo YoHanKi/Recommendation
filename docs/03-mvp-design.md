@@ -404,8 +404,9 @@ stateDiagram-v2
     IN_PROGRESS --> FAILED: 거절 (한도, 정지 카드 등)
     IN_PROGRESS --> UNKNOWN: 응답 없음 (타임아웃)
     UNKNOWN --> APPROVED: 요청 키로 조회해 대사
-    UNKNOWN --> FAILED: 조회 결과 미승인
-    IN_PROGRESS --> FAILED: 승인됐지만 금액 불일치·DB 반영 실패 → 망취소
+    UNKNOWN --> FAILED: 조회 결과 미승인, 또는 승인됐지만 금액 불일치 → 망취소
+    IN_PROGRESS --> FAILED: 승인됐지만 금액 불일치 → 망취소
+    IN_PROGRESS --> APPROVED: 결과 반영 실패로 멈춘 결제를 대사로 확정
     APPROVED --> PARTIAL_CANCELED: 부분 취소
     APPROVED --> CANCELED: 전액 취소
     PARTIAL_CANCELED --> CANCELED: 남은 금액 취소
@@ -424,7 +425,7 @@ stateDiagram-v2
 |---|---|---|
 | 멱등 키 | `Idempotency-Key` 헤더. 키 + API 키 + URL + 메서드가 같으면 같은 요청 | 본문의 `shopTransactionId`. 요청마다 고유, 당일 자정까지 유효. 재사용하면 중복 오류 |
 | 응답이 없을 때 | `orderId`로 결제 조회 | `shopTransactionId` + 요청 날짜로 거래 조회 (어제·오늘만 조회 가능) |
-| 승인 후 문제가 생기면 | 결제 취소 API | 망취소: 승인됐는데 금액이 다르거나 우리 DB 반영이 실패하면 취소 (KICC 문서가 명시) |
+| 승인 후 문제가 생기면 | 결제 취소 API | 망취소: 승인된 거래를 가맹점이 받아들일 수 없을 때 취소. KICC 문서는 금액 불일치와 DB 반영 실패를 예로 든다. **우리는 금액 불일치에만 쓴다** (아래 "승인 후 실패 처리") |
 | 응답 위변조 확인 | (TLS + 시크릿 키 Basic 인증) | `msgAuthValue` = HMAC-SHA256(값\|값\|값, 시크릿 키)를 검증 |
 
 두 방식을 모두 담으려고 **PG에 보내는 요청 하나하나를 `PgTransaction`으로 먼저 저장**한다. 요청마다 우리가 만든 멱등 키, 요청 시각, 결과 코드, PG 거래 키를 남긴다.
@@ -433,6 +434,22 @@ stateDiagram-v2
 - `Payment.orderId`는 결제 한 건의 주문 번호(토스 `orderId`, 이지페이 `shopOrderNo`)다. `PgTransaction.idempotencyKey`는 요청 한 번의 키다.
 - `rentalId`에 unique 제약을 건다. 대여 한 건에 결제 한 건이고, 재결제는 같은 `Payment`에 새 `PgTransaction`을 더하는 것이다.
 - 결제·취소 기록은 탈퇴 후에도 5년 보관한다 (4장).
+
+**승인 후 실패 처리: 정방향 복구와 역방향 보상** (사용자 결정, 2026-12-05)
+
+트랜잭션을 나누면 앞 구간의 커밋과 PG 승인은 롤백되지 않는다. 승인 뒤에 문제가 생기면 "PG에 조회해 DB를 맞추는 것"(정방향)과 "PG 승인을 취소하는 것"(역방향, 망취소) 중 하나를 고른다. 대여 요금은 이미 끝난 이용의 대가라서 받아야 할 돈이다. 그래서 **기본은 정방향이고, 승인 결과를 믿을 수 없을 때만 역방향**이다.
+
+| 상황 | 처리 | 이유 |
+|---|---|---|
+| 승인됐는데 결과 반영(트랜잭션 3)이 실패 | 정방향: `IN_PROGRESS`로 남기고, 대사 배치가 원래 요청 키로 조회해 `APPROVED`로 확정 | 승인 자체는 정상이다. 취소하면 이용자에게 다시 청구해야 한다 |
+| 승인 직후 서버가 죽음 | 위와 같음 | 실패 처리 코드가 실행되지 않으므로 대사 배치만 발견할 수 있다 |
+| 승인 금액이 요청 금액과 다름 (승인 응답, 대사 조회 모두) | 역방향: `FAILED`로 두고 망취소 | 승인 결과를 받아들일 수 없다 |
+| 응답 위변조 (이지페이 `msgAuthValue` 불일치) | `UNKNOWN`으로 두고 대사 조회로 확정 | 응답을 믿을 수 없을 뿐 승인 여부는 모른다. 조회 결과로 위 두 경우 중 하나가 된다 |
+| 망취소가 실패 | 기록을 남기고 재시도 대상으로 둔다 | 보상 동작도 외부 호출이라 실패할 수 있다 |
+
+- 실패한 단계의 기록(`IN_PROGRESS` 결제, `PgTransaction`)은 지우지 않는다. 조회·재시도·분쟁 대응의 근거다.
+- 결과 반영이 일시적 DB 장애가 아니라 코드 결함으로 실패하면 대사도 계속 실패한다. 대사 실패가 반복되는 결제는 알림 대상이다 (TBD).
+- 코드 반영 대기: 지금 `PaymentService`는 결과 반영 실패 시 바로 망취소하고(`emergencyCancel`), `PaymentReconcileService`는 조회 결과 금액 불일치를 `FAILED`로만 둔다. 망취소 실패는 로그만 남기고 재시도하지 않는다. 셋 다 위 표대로 바꿔야 한다.
 
 ## 4. 데이터 분류와 보관
 
@@ -530,7 +547,7 @@ sequenceDiagram
     Note over P: 트랜잭션 2: Payment READY(orderId) 저장, PgTransaction(멱등 키) 저장 → IN_PROGRESS
     P->>PG: resolve(카드의 PG).approve(멱등 키, 금액, 빌링키)  [트랜잭션 밖]
     PG-->>P: 승인 / 거절 / 응답 없음
-    Note over P: 트랜잭션 3: 결과 기록. 승인 금액 불일치나 기록 실패면 망취소
+    Note over P: 트랜잭션 3: 결과 기록. 승인 금액 불일치면 망취소. 기록 실패면 IN_PROGRESS로 남아 대사가 확정
     Note over P: APPROVED → rental.markPaid / FAILED → rental.markPaymentFailed / UNKNOWN → 대사 대상
 ```
 
