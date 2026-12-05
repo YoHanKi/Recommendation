@@ -101,6 +101,8 @@
   - presentation은 도메인 enum을 import하지 않는다. 문자열로 주고받고 application이 도메인 타입으로 바꾼다 (첫 구현에서 presentation이 `TermsType`을 import해 레이어 규칙을 어겼던 것을 고침)
   - 엔티티 프로퍼티는 `private set` 대신 `protected set` (kotlin-allopen이 엔티티를 open으로 만들어 private setter를 쓸 수 없다)
   - **DTO는 접미사별 컨테이너 안 nested로** (사용자 결정). `XxxDtos.kt` 대신 도메인 패키지마다 `XxxCommand`·`XxxResult`·`XxxRequest`·`XxxResponse` 컨테이너(`class ... private constructor()`)를 두고 안쪽 이름은 짧게(`DeviceCommand.Register`, `DeviceResult.Nearby`). 엔티티와 이름이 겹치는 카드 결과는 `MemberResult.Card`로 피함. 외부 API·도메인 포트의 요청·응답 타입은 대상에서 뺌
+  - **API 경로는 `/api/v1/...`, 컨트롤러마다 Swagger 문서 인터페이스 `XxxApiSpec`** (사용자 결정). springdoc-openapi 3.2.1 (Spring Boot 4.2.0 기준 빌드). 문서 어노테이션은 인터페이스에만, Spring MVC 어노테이션은 구현에만. `@CurrentMemberId`는 springdoc이 쿼리 파라미터로 잘못 문서화해서, 문서에서 빼고 `X-Member-Id` 헤더를 공통으로 붙임. 주변 조회의 쿼리 파라미터 제약은 인터페이스와 충돌(Bean Validation: 구현이 파라미터 제약 추가 금지, 명세 근거·미재현)해서 `DeviceRequest.Nearby` 객체로 옮김
+  - **예상과 다른 것** `@ApiResponse`에 content를 적지 않은 오류 응답에 springdoc이 메서드 반환 타입(`*/*`)을 채워 넣어, 오류 응답이 성공 응답 스키마로 문서화됐다. 4xx·5xx는 항상 `ErrorResponse`로 덮어쓰도록 고침 (`OpenApiDocsTest`로 확인)
 - 2026-12-05 설계 문서에 없던 것을 추가
   - `PaymentMethodRegistration`: 카드 등록 시작 때 서버가 주문 번호·구매자 키를 발급해 저장. 완료 요청은 이 ID만 받아, 앱이 키를 직접 보내는 위조와 다른 회원의 등록 완료를 막는다
   - `PgTransaction.orderId`: 재결제마다 주문 번호를 새로 발급하므로, 대사 때 원래 요청의 주문 번호로 조회하려고 요청별로 남긴다

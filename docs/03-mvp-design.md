@@ -27,20 +27,20 @@
 
 | 메서드 | 경로 | 하는 일 | 호출자 |
 |---|---|---|---|
-| POST | `/members` | 가입 (본인인증 결과 토큰 + 약관 동의) | 이용자 앱 |
-| GET | `/members/me` | 내 정보 (마스킹 값) | 이용자 앱 |
-| POST | `/members/me/license` | 운전면허 등록·진위 확인 | 이용자 앱 |
-| POST | `/members/me/payment-methods/registrations` | 카드 등록 시작: 등록 시도(`registrationId`)를 만들고 사용할 PG와 등록창 정보(토스: `customerKey`, 이지페이: 등록창 URL)를 준다 | 이용자 앱 |
-| POST | `/members/me/payment-methods` | 카드 등록 완료: `registrationId` + PG 인증 결과(토스 `authKey`, 이지페이 `authorizationId`)로 빌링키 발급 | 이용자 앱 |
-| DELETE | `/members/me/payment-methods/{id}` | 카드 삭제 | 이용자 앱 |
-| POST | `/devices` | 기기 등록 | 관리자 |
-| GET | `/devices/nearby?lat=&lng=&radius=` | 반경 안 대여 가능 기기 | 이용자 앱 |
-| POST | `/devices/{id}/reports` | 위치·배터리 보고 | 기기(시뮬레이터) |
-| POST | `/rentals` | 대여 시작 (자격 확인 포함) | 이용자 앱 |
-| POST | `/rentals/{id}/return` | 반납 + 요금 확정 (결제는 이어서 비동기) | 이용자 앱 |
-| GET | `/rentals/{id}` | 대여 내역 (요금 항목, 결제 상태) | 이용자 앱 |
-| POST | `/payments/{id}/retry` | 미납 재결제 | 이용자 앱 |
-| POST | `/payments/{id}/cancel` | 결제 취소(전액·부분) | 관리자 |
+| POST | `/api/v1/members` | 가입 (본인인증 결과 토큰 + 약관 동의) | 이용자 앱 |
+| GET | `/api/v1/members/me` | 내 정보 (마스킹 값) | 이용자 앱 |
+| POST | `/api/v1/members/me/license` | 운전면허 등록·진위 확인 | 이용자 앱 |
+| POST | `/api/v1/members/me/payment-methods/registrations` | 카드 등록 시작: 등록 시도(`registrationId`)를 만들고 사용할 PG와 등록창 정보(토스: `customerKey`, 이지페이: 등록창 URL)를 준다 | 이용자 앱 |
+| POST | `/api/v1/members/me/payment-methods` | 카드 등록 완료: `registrationId` + PG 인증 결과(토스 `authKey`, 이지페이 `authorizationId`)로 빌링키 발급 | 이용자 앱 |
+| DELETE | `/api/v1/members/me/payment-methods/{id}` | 카드 삭제 | 이용자 앱 |
+| POST | `/api/v1/devices` | 기기 등록 | 관리자 |
+| GET | `/api/v1/devices/nearby?lat=&lng=&radius=` | 반경 안 대여 가능 기기 | 이용자 앱 |
+| POST | `/api/v1/devices/{id}/reports` | 위치·배터리 보고 | 기기(시뮬레이터) |
+| POST | `/api/v1/rentals` | 대여 시작 (자격 확인 포함) | 이용자 앱 |
+| POST | `/api/v1/rentals/{id}/return` | 반납 + 요금 확정 (결제는 이어서 비동기) | 이용자 앱 |
+| GET | `/api/v1/rentals/{id}` | 대여 내역 (요금 항목, 결제 상태) | 이용자 앱 |
+| POST | `/api/v1/payments/{id}/retry` | 미납 재결제 | 이용자 앱 |
+| POST | `/api/v1/payments/{id}/cancel` | 결제 취소(전액·부분) | 관리자 |
 
 ## 2. 레이어와 패키지
 
@@ -477,24 +477,24 @@ sequenceDiagram
 
     App->>IdP: 본인인증 (휴대폰)
     IdP-->>App: 인증 결과 토큰
-    App->>S: POST /members (토큰, 약관 동의)
+    App->>S: POST /api/v1/members (토큰, 약관 동의)
     S->>IdP: IdentityVerifier.verify(토큰)
     IdP-->>S: CI, 이름, 생년월일, 휴대폰
     S->>S: 나이 조건 확인, CI 블라인드 인덱스로 중복 가입 확인
     S->>S: Member, IdentityVerification(암호화), TermsAgreement 저장
 
-    App->>S: POST /members/me/license (면허번호, 고유식별정보 처리 동의)
+    App->>S: POST /api/v1/members/me/license (면허번호, 고유식별정보 처리 동의)
     S->>Lic: LicenseVerifier.verify(이름, 생년월일, 면허번호)
     Lic-->>S: 유효 / 정지·취소 / 불일치
     S->>S: DriverLicense 저장 (면허번호 암호화)
 
-    App->>S: POST /members/me/payment-methods/registrations
+    App->>S: POST /api/v1/members/me/payment-methods/registrations
     S->>S: 기본 PG 선택, 토스면 customerKey(UUID) 발급
     S->>PG: (이지페이만) 등록창 요청 /api/ep9/trades/webpay
     S-->>App: PG, 등록창 정보 (토스: customerKey / 이지페이: authPageUrl)
     App->>PG: 카드 등록창에서 카드 입력
     PG-->>App: 인증 결과 (토스: authKey / 이지페이: authorizationId)
-    App->>S: POST /members/me/payment-methods (PG, 인증 결과)
+    App->>S: POST /api/v1/members/me/payment-methods (PG, 인증 결과)
     S->>PG: issueBillingKey (트랜잭션 밖)
     PG-->>S: 빌링키, 카드사, 뒤 4자리
     S->>S: PaymentMethod 저장 (pgProvider, 빌링키 암호화)

@@ -16,6 +16,8 @@ dependencies {
     // PG 연동: HTTP 클라이언트(OpenFeign)와 서킷 브레이커(Resilience4j)
     implementation("org.springframework.cloud:spring-cloud-starter-openfeign")
     implementation("io.github.resilience4j:resilience4j-spring-boot4")
+    // API 문서 (OpenAPI 3 + Swagger UI). 컨트롤러가 구현하는 XxxApiSpec 인터페이스에 문서 어노테이션을 둔다
+    implementation(libs.springdoc.openapi.webmvc.ui)
     runtimeOnly("org.postgresql:postgresql")
 
     // bootRun 시 루트의 compose.yaml(PostgreSQL)을 자동으로 띄운다

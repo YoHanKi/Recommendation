@@ -1,0 +1,51 @@
+package com.whik.presentation.rental
+
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.responses.ApiResponse
+import io.swagger.v3.oas.annotations.tags.Tag
+
+/** 대여 API 문서. 구현은 [RentalController] */
+@Tag(name = "대여", description = "대여, 반납, 대여 내역")
+interface RentalApiSpec {
+    @Operation(
+        summary = "대여 시작",
+        description = "대여 자격(이용 가능한 회원, 만 16세 이상, 유효한 면허, 카드, 미납 없음, 진행 중 대여 없음)을 확인하고 기기를 대여한다. " +
+            "그 시점의 요금 정책이 대여에 고정된다.",
+    )
+    @ApiResponse(responseCode = "201", description = "대여됨")
+    @ApiResponse(responseCode = "401", description = "MEMBER_ID_HEADER_MISSING")
+    @ApiResponse(
+        responseCode = "403",
+        description = "MEMBER_NOT_ACTIVE, UNDER_AGE, LICENSE_REQUIRED, PAYMENT_METHOD_REQUIRED, UNPAID_RENTAL_EXISTS",
+    )
+    @ApiResponse(responseCode = "404", description = "DEVICE_NOT_FOUND")
+    @ApiResponse(responseCode = "409", description = "DEVICE_NOT_RENTABLE, ACTIVE_RENTAL_EXISTS")
+    fun rent(
+        memberId: Long,
+        request: RentalRequest.Rent,
+    ): RentalResponse.Detail
+
+    @Operation(
+        summary = "반납",
+        description = "요금을 확정하고 기기를 반납 위치에 둔다. 결제는 응답 뒤에 비동기로 진행되며 결과는 대여 내역의 payment에서 확인한다. " +
+            "요금: 잠금 해제 + 분 단위 올림 × 분당 요금 + 야간(22~06시) 할증.",
+    )
+    @ApiResponse(responseCode = "200", description = "반납됨 (status ENDED, 요금 확정)")
+    @ApiResponse(responseCode = "401", description = "MEMBER_ID_HEADER_MISSING")
+    @ApiResponse(responseCode = "404", description = "RENTAL_NOT_FOUND: 없거나 남의 대여")
+    @ApiResponse(responseCode = "409", description = "RENTAL_NOT_ACTIVE: 이미 반납함")
+    fun returnDevice(
+        memberId: Long,
+        rentalId: Long,
+        request: RentalRequest.Return,
+    ): RentalResponse.Detail
+
+    @Operation(summary = "대여 내역", description = "요금 항목과 결제 상태. 본인 것만 볼 수 있다.")
+    @ApiResponse(responseCode = "200", description = "조회됨")
+    @ApiResponse(responseCode = "401", description = "MEMBER_ID_HEADER_MISSING")
+    @ApiResponse(responseCode = "404", description = "RENTAL_NOT_FOUND: 없거나 남의 대여")
+    fun get(
+        memberId: Long,
+        rentalId: Long,
+    ): RentalResponse.Detail
+}

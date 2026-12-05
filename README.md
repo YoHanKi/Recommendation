@@ -297,7 +297,7 @@ flowchart LR
 
 ```bash
 ./gradlew build                  # 전체 빌드 + 테스트 (Docker가 켜져 있어야 Testcontainers 테스트가 실행됨)
-./gradlew :apps:api:bootRun      # compose.yaml의 PostgreSQL을 자동으로 띄우고 API 실행
+./gradlew :apps:api:bootRun      # compose.yaml의 PostgreSQL을 자동으로 띄우고 API 실행 (API 문서: http://localhost:8080/swagger-ui.html)
 ```
 
 키는 저장소에 두지 않고 환경변수로 넣는다. 개인정보 암호화 키가 없으면 API가 기동하지 않는다 ([ADR-0004](docs/adr/0004-personal-data-encryption.md)). 테스트는 `src/test/resources/config/application.yml`의 테스트 전용 키를 쓴다. PG 키가 있으면 `PgSandboxTest`가 실제 테스트 환경을 호출하고, 없으면 skip된다 ([ADR-0003](docs/adr/0003-pg-integration.md)).

@@ -87,7 +87,7 @@ abstract class ApiTestSupport {
         phone: String = "01012345678",
     ): Long =
         postJson(
-            "/members",
+            "/api/v1/members",
             """{"identityToken":"fake:$name:$birth:$phone","agreedTerms":["SERVICE","PRIVACY_COLLECTION","LOCATION_BASED_SERVICE"]}""",
         ).read("$.memberId").toLong()
 
@@ -95,7 +95,7 @@ abstract class ApiTestSupport {
         memberId: Long,
         licenseNumber: String = "112312345678",
     ) {
-        postJson("/members/me/license", """{"licenseNumber":"$licenseNumber","uniqueIdConsent":true}""", memberId)
+        postJson("/api/v1/members/me/license", """{"licenseNumber":"$licenseNumber","uniqueIdConsent":true}""", memberId)
     }
 
     /** 토스로 카드를 등록하고 카드 ID를 돌려준다. */
@@ -108,8 +108,8 @@ abstract class ApiTestSupport {
                 okJson("""{"billingKey":"$billingKey","customerKey":"ck","cardCompany":"신한","cardNumber":"433012******1234"}"""),
             ),
         )
-        val registrationId = postJson("/members/me/payment-methods/registrations", memberId = memberId).read("$.registrationId")
-        return postJson("/members/me/payment-methods", """{"registrationId":$registrationId,"authToken":"auth-key"}""", memberId)
+        val registrationId = postJson("/api/v1/members/me/payment-methods/registrations", memberId = memberId).read("$.registrationId")
+        return postJson("/api/v1/members/me/payment-methods", """{"registrationId":$registrationId,"authToken":"auth-key"}""", memberId)
             .read("$.paymentMethodId")
             .toLong()
     }
@@ -121,7 +121,7 @@ abstract class ApiTestSupport {
         batteryLevel: Int = 80,
     ): Long =
         postJson(
-            "/devices",
+            "/api/v1/devices",
             """{"serialNumber":"$serialNumber","latitude":$latitude,"longitude":$longitude,"batteryLevel":$batteryLevel}""",
         ).read("$.deviceId").toLong()
 
@@ -129,14 +129,14 @@ abstract class ApiTestSupport {
     fun rent(
         memberId: Long,
         deviceId: Long,
-    ): Long = postJson("/rentals", """{"deviceId":$deviceId}""", memberId).read("$.rentalId").toLong()
+    ): Long = postJson("/api/v1/rentals", """{"deviceId":$deviceId}""", memberId).read("$.rentalId").toLong()
 
     fun returnDevice(
         memberId: Long,
         rentalId: Long,
         latitude: Double = 37.5670,
         longitude: Double = 126.9790,
-    ): ResultActionsDsl = postJson("/rentals/$rentalId/return", """{"latitude":$latitude,"longitude":$longitude}""", memberId)
+    ): ResultActionsDsl = postJson("/api/v1/rentals/$rentalId/return", """{"latitude":$latitude,"longitude":$longitude}""", memberId)
 
     /** 대여 자격을 모두 갖춘 회원 (가입 + 면허 + 카드) */
     fun readyMember(

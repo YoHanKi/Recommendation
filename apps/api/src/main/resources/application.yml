@@ -30,6 +30,11 @@ spring:
             # KICC 문서 권장: 승인·취소 응답 대기 30초
             read-timeout: 30000
 
+# API 문서: /swagger-ui.html, /v3/api-docs. 운영에서 노출할지는 배포 때 정한다
+springdoc:
+  default-produces-media-type: application/json
+  default-consumes-media-type: application/json
+
 whik:
   # 개인정보 암호화 키. 저장소에 두지 않는다. 키가 없으면 기동하지 않는다.
   # 로컬 개발 키 만들기: openssl rand -base64 32

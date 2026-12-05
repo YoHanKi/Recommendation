@@ -13,29 +13,26 @@ import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
-@RequestMapping("/members/me/payment-methods")
+@RequestMapping("/api/v1/members/me/payment-methods")
 class PaymentMethodController(
     private val paymentMethodService: PaymentMethodService,
-) {
-    /** 카드 등록 시작: 어느 PG의 등록창을 어떻게 열지 알려 준다. */
+) : PaymentMethodApiSpec {
     @PostMapping("/registrations")
     @ResponseStatus(HttpStatus.CREATED)
-    fun startRegistration(
+    override fun startRegistration(
         @CurrentMemberId memberId: Long,
     ): MemberResponse.CardRegistration = MemberResponse.CardRegistration.from(paymentMethodService.startRegistration(memberId))
 
-    /** 카드 등록 완료: 등록창이 돌려준 인증 값으로 빌링키를 발급받는다. */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    fun complete(
+    override fun complete(
         @CurrentMemberId memberId: Long,
         @Valid @RequestBody request: MemberRequest.CompleteCardRegistration,
-    ): MemberResponse.Card =
-        MemberResponse.Card.from(paymentMethodService.complete(memberId, request.registrationId!!, request.authToken))
+    ): MemberResponse.Card = MemberResponse.Card.from(paymentMethodService.complete(memberId, request.registrationId!!, request.authToken))
 
     @DeleteMapping("/{paymentMethodId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    fun delete(
+    override fun delete(
         @CurrentMemberId memberId: Long,
         @PathVariable paymentMethodId: Long,
     ) = paymentMethodService.delete(memberId, paymentMethodId)

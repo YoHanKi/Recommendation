@@ -35,7 +35,7 @@ class RentalApiTest : ApiTestSupport() {
         val deviceId = registerDevice()
         rent(readyMember(), deviceId)
 
-        postJson("/rentals", """{"deviceId":$deviceId}""", readyMember(name = "김철수", phone = "01011112222")).andExpect {
+        postJson("/api/v1/rentals", """{"deviceId":$deviceId}""", readyMember(name = "김철수", phone = "01011112222")).andExpect {
             status { isConflict() }
             jsonPath("$.code") { value("DEVICE_NOT_RENTABLE") }
         }
@@ -45,13 +45,13 @@ class RentalApiTest : ApiTestSupport() {
     fun `대여 자격이 없으면 이유별로 거절한다`() {
         val deviceId = registerDevice()
         val noLicense = join()
-        postJson("/rentals", """{"deviceId":$deviceId}""", noLicense).andExpect { jsonPath("$.code") { value("LICENSE_REQUIRED") } }
+        postJson("/api/v1/rentals", """{"deviceId":$deviceId}""", noLicense).andExpect { jsonPath("$.code") { value("LICENSE_REQUIRED") } }
 
         registerLicense(noLicense)
-        postJson("/rentals", """{"deviceId":$deviceId}""", noLicense).andExpect { jsonPath("$.code") { value("PAYMENT_METHOD_REQUIRED") } }
+        postJson("/api/v1/rentals", """{"deviceId":$deviceId}""", noLicense).andExpect { jsonPath("$.code") { value("PAYMENT_METHOD_REQUIRED") } }
 
         val suspendedLicense = join(name = "김철수", phone = "01011112222").also { registerLicense(it, "112312345699"); registerCard(it) }
-        postJson("/rentals", """{"deviceId":$deviceId}""", suspendedLicense).andExpect { jsonPath("$.code") { value("LICENSE_REQUIRED") } }
+        postJson("/api/v1/rentals", """{"deviceId":$deviceId}""", suspendedLicense).andExpect { jsonPath("$.code") { value("LICENSE_REQUIRED") } }
 
         assertThat(deviceStatus(deviceId)).isEqualTo("AVAILABLE")
     }
@@ -61,7 +61,7 @@ class RentalApiTest : ApiTestSupport() {
         val memberId = readyMember()
         rent(memberId, registerDevice("WHIK-0001"))
 
-        postJson("/rentals", """{"deviceId":${registerDevice("WHIK-0002")}}""", memberId)
+        postJson("/api/v1/rentals", """{"deviceId":${registerDevice("WHIK-0002")}}""", memberId)
             .andExpect { jsonPath("$.code") { value("ACTIVE_RENTAL_EXISTS") } }
     }
 
@@ -71,7 +71,7 @@ class RentalApiTest : ApiTestSupport() {
         val other = readyMember(name = "김철수", phone = "01011112222")
 
         returnDevice(other, rentalId).andExpect { status { isNotFound() } }
-        mockMvc.get("/rentals/$rentalId") { header("X-Member-Id", other) }.andExpect { status { isNotFound() } }
+        mockMvc.get("/api/v1/rentals/$rentalId") { header("X-Member-Id", other) }.andExpect { status { isNotFound() } }
     }
 
     @Test

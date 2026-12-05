@@ -97,7 +97,8 @@ flowchart LR
 
 | 종류 | 이름 | 위치 |
 |---|---|---|
-| 컨트롤러 | `XxxController` | presentation |
+| 컨트롤러 | `XxxController` (경로는 `/api/v1/...`) | presentation |
+| API 문서 인터페이스 | `XxxApiSpec` (컨트롤러가 구현) | presentation |
 | 요청·응답 | `XxxRequest.동작`, `XxxResponse.이름` (도메인 패키지마다 컨테이너 하나, 예: `MemberRequest.Join`, `MemberResponse.Detail`) | presentation |
 | 유스케이스 | `XxxService` | application |
 | 서비스 입력·출력 | `XxxCommand.동작`, `XxxResult.이름` (도메인 패키지마다 컨테이너 하나, 예: `DeviceCommand.Register`, `DeviceResult.Nearby`) | application |
@@ -142,4 +143,7 @@ flowchart LR
 | 엔티티 프로퍼티의 setter | `private set` 대신 `protected set` | kotlin-allopen이 엔티티를 open으로 만들어 open 프로퍼티에는 private setter를 둘 수 없다. 외부 대입을 막는 목적은 같다 |
 | 외부 호출이 있는 유스케이스의 트랜잭션 | 메서드에 `@Transactional`을 붙이지 않고 `support.tx.TransactionRunner`로 "저장 → 외부 호출 → 결과 저장"을 구간별로 나눈다. 트랜잭션 밖에서 읽은 엔티티는 준영속이라, 바꾸기 전에 다음 구간에서 다시 읽는다 | `@Transactional`은 메서드 전체를 한 트랜잭션으로 묶어 외부 호출까지 안에 넣는다 (1.2) |
 | 외부 결과를 상태로 기록하는 엔티티 (결제) | 엔티티가 "보낼 준비"(`beginXxx`)로 요청과 기록을 만들어 돌려주고, 결과를 `applyXxxResult(결과)`로 받아 직접 판단한다 | 서비스에 `when (결과)` 분기가 쌓이지 않는다 |
+| API 경로와 버전 | 모든 API는 `/api/v1/<자원>`. 각 컨트롤러의 `@RequestMapping`에 전체 경로를 그대로 쓴다 (전역 prefix 설정을 쓰지 않는다). 호환이 깨지는 변경은 `/api/v2` 컨트롤러를 따로 둔다 | 코드에서 경로를 검색하면 바로 찾을 수 있다 |
+| API 문서(Swagger) 어노테이션 위치 | 컨트롤러마다 `XxxApiSpec` 인터페이스를 두고 springdoc 어노테이션(`@Tag`, `@Operation`, `@ApiResponse`, `@ParameterObject`)은 **인터페이스에만** 둔다. Spring MVC 어노테이션(매핑, `@RequestBody`, `@Valid`, `@PathVariable`, `@CurrentMemberId`)은 **컨트롤러 구현에만** 둔다. 오류 응답의 스키마(ErrorResponse)와 `X-Member-Id` 헤더는 `support.config.OpenApiConfig`가 공통으로 붙이므로 인터페이스에는 상태 코드와 오류 코드 설명만 쓴다 | 컨트롤러가 문서 어노테이션으로 길어지지 않는다 |
+| 쿼리 파라미터 검증 | 파라미터에 제약(`@Min` 등)을 직접 달지 않고 `XxxRequest.동작` 객체로 받아 `@Valid @ModelAttribute`로 검증한다 | 구현 메서드가 인터페이스에 없는 파라미터 제약을 추가하면 Bean Validation 규칙 위반(HV000151)이 된다 (명세 근거, 이 프로젝트에서 재현하지는 않음). 제약을 인터페이스에 두면 문서 인터페이스에 검증 규칙이 섞인다 |
 | DTO 변환 함수 위치 | 변환 대상 DTO 쪽의 companion `from(...)` 또는 확장 함수. Response는 Result에서, Result는 엔티티에서 만든다 | 변환 방향이 의존 방향과 같아진다 |

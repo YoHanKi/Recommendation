@@ -19,7 +19,7 @@ class DeviceApiTest : ApiTestSupport() {
         registerDevice("LOW-BAT", lat, lng + 0.0001, batteryLevel = 10) // 배터리 부족
         registerDevice("OUT-1KM", lat + 0.009, lng) // 약 1km
 
-        mockMvc.get("/devices/nearby?lat=$lat&lng=$lng&radius=300").andExpect {
+        mockMvc.get("/api/v1/devices/nearby?lat=$lat&lng=$lng&radius=300").andExpect {
             status { isOk() }
             jsonPath("$[*].serialNumber") { value(contains("NEAR-100M", "FAR-200M")) }
             jsonPath("$[0].distanceMeters") { value(100) }
@@ -27,15 +27,29 @@ class DeviceApiTest : ApiTestSupport() {
     }
 
     @Test
-    fun `반경은 2km를 넘을 수 없다`() {
-        mockMvc.get("/devices/nearby?lat=$lat&lng=$lng&radius=5000").andExpect { status { isBadRequest() } }
+    fun `반경은 2km를 넘을 수 없고, 좌표가 없으면 400`() {
+        mockMvc.get("/api/v1/devices/nearby?lat=$lat&lng=$lng&radius=5000").andExpect { status { isBadRequest() } }
+        mockMvc.get("/api/v1/devices/nearby?lng=$lng").andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value("INVALID_REQUEST") }
+        }
+    }
+
+    @Test
+    fun `반경을 생략하면 500m로 찾는다`() {
+        registerDevice("NEAR-400M", lat + 0.0036, lng)
+        registerDevice("FAR-600M", lat + 0.0054, lng)
+
+        mockMvc.get("/api/v1/devices/nearby?lat=$lat&lng=$lng").andExpect {
+            jsonPath("$[*].serialNumber") { value(contains("NEAR-400M")) }
+        }
     }
 
     @Test
     fun `같은 시리얼 번호는 두 번 등록할 수 없다`() {
         registerDevice("WHIK-0001")
 
-        postJson("/devices", """{"serialNumber":"WHIK-0001","latitude":$lat,"longitude":$lng,"batteryLevel":80}""")
+        postJson("/api/v1/devices", """{"serialNumber":"WHIK-0001","latitude":$lat,"longitude":$lng,"batteryLevel":80}""")
             .andExpect { status { isConflict() } }
     }
 
@@ -56,7 +70,7 @@ class DeviceApiTest : ApiTestSupport() {
 
     @Test
     fun `없는 기기의 보고는 404`() {
-        postJson("/devices/999/reports", """{"latitude":$lat,"longitude":$lng,"batteryLevel":50,"reportedAt":"2026-12-05T01:00:00Z"}""")
+        postJson("/api/v1/devices/999/reports", """{"latitude":$lat,"longitude":$lng,"batteryLevel":50,"reportedAt":"2026-12-05T01:00:00Z"}""")
             .andExpect { status { isNotFound() } }
     }
 
@@ -67,7 +81,7 @@ class DeviceApiTest : ApiTestSupport() {
         reportedAt: String,
     ) {
         postJson(
-            "/devices/$deviceId/reports",
+            "/api/v1/devices/$deviceId/reports",
             """{"latitude":$latitude,"longitude":$lng,"batteryLevel":$battery,"reportedAt":"$reportedAt"}""",
         ).andExpect { status { isNoContent() } }
     }

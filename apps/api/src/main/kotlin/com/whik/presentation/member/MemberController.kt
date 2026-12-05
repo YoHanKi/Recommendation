@@ -13,19 +13,19 @@ import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
-@RequestMapping("/members")
+@RequestMapping("/api/v1/members")
 class MemberController(
     private val joinService: JoinService,
     private val memberQueryService: MemberQueryService,
-) {
+) : MemberApiSpec {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    fun join(
+    override fun join(
         @Valid @RequestBody request: MemberRequest.Join,
     ): MemberResponse.Detail = MemberResponse.Detail.from(joinService.join(request.toCommand()))
 
     @GetMapping("/me")
-    fun me(
+    override fun me(
         @CurrentMemberId memberId: Long,
     ): MemberResponse.Detail = MemberResponse.Detail.from(memberQueryService.me(memberId))
 }

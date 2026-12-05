@@ -21,6 +21,18 @@ class DeviceRequest private constructor() {
         fun toCommand(): DeviceCommand.Register = DeviceCommand.Register(serialNumber, latitude!!, longitude!!, batteryLevel!!)
     }
 
+    /** 주변 기기 조회 쿼리 파라미터 (?lat=&lng=&radius=) */
+    data class Nearby(
+        @field:NotNull @field:DecimalMin("-90") @field:DecimalMax("90") val lat: Double?,
+        @field:NotNull @field:DecimalMin("-180") @field:DecimalMax("180") val lng: Double?,
+        @field:Min(1) @field:Max(MAX_RADIUS_METERS) val radius: Int = DEFAULT_RADIUS_METERS,
+    ) {
+        companion object {
+            const val DEFAULT_RADIUS_METERS = 500
+            const val MAX_RADIUS_METERS = 2000L
+        }
+    }
+
     data class ReportLocation(
         @field:NotNull @field:DecimalMin("-90") @field:DecimalMax("90") val latitude: Double?,
         @field:NotNull @field:DecimalMin("-180") @field:DecimalMax("180") val longitude: Double?,

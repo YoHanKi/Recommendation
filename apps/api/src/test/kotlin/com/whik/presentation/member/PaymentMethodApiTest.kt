@@ -16,7 +16,7 @@ class PaymentMethodApiTest : ApiTestSupport() {
     fun `토스 카드 등록 - 서버가 발급한 구매자 키로 빌링키를 받고 암호화해 저장한다`() {
         val memberId = join()
 
-        val start = postJson("/members/me/payment-methods/registrations", memberId = memberId)
+        val start = postJson("/api/v1/members/me/payment-methods/registrations", memberId = memberId)
         start.andExpect {
             status { isCreated() }
             jsonPath("$.pgProvider") { value("TOSS_PAYMENTS") }
@@ -41,7 +41,7 @@ class PaymentMethodApiTest : ApiTestSupport() {
         val memberId = join()
         registerCard(memberId)
 
-        postJson("/members/me/payment-methods", """{"registrationId":1,"authToken":"auth-key"}""", memberId).andExpect {
+        postJson("/api/v1/members/me/payment-methods", """{"registrationId":1,"authToken":"auth-key"}""", memberId).andExpect {
             status { isNotFound() }
             jsonPath("$.code") { value("PAYMENT_METHOD_REGISTRATION_NOT_FOUND") }
         }
@@ -51,9 +51,9 @@ class PaymentMethodApiTest : ApiTestSupport() {
     fun `다른 회원의 등록 요청은 완료할 수 없다`() {
         val owner = join()
         val other = join(name = "김철수", phone = "01011112222")
-        val registrationId = postJson("/members/me/payment-methods/registrations", memberId = owner).read("$.registrationId")
+        val registrationId = postJson("/api/v1/members/me/payment-methods/registrations", memberId = owner).read("$.registrationId")
 
-        postJson("/members/me/payment-methods", """{"registrationId":$registrationId,"authToken":"auth-key"}""", other)
+        postJson("/api/v1/members/me/payment-methods", """{"registrationId":$registrationId,"authToken":"auth-key"}""", other)
             .andExpect { status { isNotFound() } }
     }
 
@@ -66,9 +66,9 @@ class PaymentMethodApiTest : ApiTestSupport() {
                     .withBody("""{"code":"INVALID_CARD_NUMBER","message":"카드번호를 다시 확인해주세요."}"""),
             ),
         )
-        val registrationId = postJson("/members/me/payment-methods/registrations", memberId = memberId).read("$.registrationId")
+        val registrationId = postJson("/api/v1/members/me/payment-methods/registrations", memberId = memberId).read("$.registrationId")
 
-        postJson("/members/me/payment-methods", """{"registrationId":$registrationId,"authToken":"auth-key"}""", memberId).andExpect {
+        postJson("/api/v1/members/me/payment-methods", """{"registrationId":$registrationId,"authToken":"auth-key"}""", memberId).andExpect {
             status { isUnprocessableContent() }
             jsonPath("$.code") { value("PG_DECLINED") }
         }
@@ -80,7 +80,7 @@ class PaymentMethodApiTest : ApiTestSupport() {
         val memberId = join()
         val paymentMethodId = registerCard(memberId)
 
-        mockMvc.delete("/members/me/payment-methods/$paymentMethodId") { header("X-Member-Id", memberId) }
+        mockMvc.delete("/api/v1/members/me/payment-methods/$paymentMethodId") { header("X-Member-Id", memberId) }
             .andExpect { status { isNoContent() } }
 
         val row = jdbc.queryForMap("select status, billing_key, card_last4 from payment_methods where id = ?", paymentMethodId)
@@ -93,7 +93,7 @@ class PaymentMethodApiTest : ApiTestSupport() {
     fun `토스 등록 시작은 PG를 호출하지 않는다`() {
         val memberId = join()
 
-        postJson("/members/me/payment-methods/registrations", memberId = memberId)
+        postJson("/api/v1/members/me/payment-methods/registrations", memberId = memberId)
 
         assertThat(wireMock.allServeEvents).isEmpty()
     }

@@ -15,29 +15,29 @@ import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
-@RequestMapping("/rentals")
+@RequestMapping("/api/v1/rentals")
 class RentalController(
     private val rentService: RentService,
     private val returnService: ReturnService,
     private val rentalQueryService: RentalQueryService,
-) {
+) : RentalApiSpec {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    fun rent(
+    override fun rent(
         @CurrentMemberId memberId: Long,
         @Valid @RequestBody request: RentalRequest.Rent,
     ): RentalResponse.Detail = RentalResponse.Detail.from(rentService.rent(memberId, request.deviceId!!))
 
-    /** 반납하면 요금이 확정된다. 결제는 이어서 비동기로 진행되고 결과는 대여 내역에서 확인한다. */
     @PostMapping("/{rentalId}/return")
-    fun returnDevice(
+    override fun returnDevice(
         @CurrentMemberId memberId: Long,
         @PathVariable rentalId: Long,
         @Valid @RequestBody request: RentalRequest.Return,
-    ): RentalResponse.Detail = RentalResponse.Detail.from(returnService.returnDevice(memberId, rentalId, request.latitude!!, request.longitude!!))
+    ): RentalResponse.Detail =
+        RentalResponse.Detail.from(returnService.returnDevice(memberId, rentalId, request.latitude!!, request.longitude!!))
 
     @GetMapping("/{rentalId}")
-    fun get(
+    override fun get(
         @CurrentMemberId memberId: Long,
         @PathVariable rentalId: Long,
     ): RentalResponse.Detail = RentalResponse.Detail.from(rentalQueryService.get(memberId, rentalId))

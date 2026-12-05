@@ -48,7 +48,7 @@ class PaymentApiTest : ApiTestSupport() {
                 .withRequestBody(matchingJsonPath("$.amount", equalTo("2650"))),
         )
         assertThat(jdbc.queryForList("select status from pg_transactions", String::class.java)).containsExactly("SUCCEEDED")
-        mockMvc.get("/rentals/$rentalId") { header("X-Member-Id", memberId) }.andExpect {
+        mockMvc.get("/api/v1/rentals/$rentalId") { header("X-Member-Id", memberId) }.andExpect {
             jsonPath("$.status") { value("PAID") }
             jsonPath("$.payment.status") { value("APPROVED") }
             jsonPath("$.payment.amount") { value(2650) }
@@ -63,11 +63,11 @@ class PaymentApiTest : ApiTestSupport() {
 
         awaitPayment(rentalId, "FAILED")
         assertThat(rentalStatus(rentalId)).isEqualTo("PAYMENT_FAILED")
-        postJson("/rentals", """{"deviceId":${registerDevice("WHIK-0002")}}""", memberId)
+        postJson("/api/v1/rentals", """{"deviceId":${registerDevice("WHIK-0002")}}""", memberId)
             .andExpect { jsonPath("$.code") { value("UNPAID_RENTAL_EXISTS") } }
 
         stubApprove(approved())
-        postJson("/payments/${paymentId(rentalId)}/retry", memberId = memberId).andExpect {
+        postJson("/api/v1/payments/${paymentId(rentalId)}/retry", memberId = memberId).andExpect {
             status { isOk() }
             jsonPath("$.status") { value("APPROVED") }
         }
@@ -83,7 +83,7 @@ class PaymentApiTest : ApiTestSupport() {
         val rentalId = rideAndReturn(memberId)
         awaitPayment(rentalId, "FAILED")
 
-        postJson("/payments/${paymentId(rentalId)}/retry", memberId = memberId).andExpect {
+        postJson("/api/v1/payments/${paymentId(rentalId)}/retry", memberId = memberId).andExpect {
             status { isUnprocessableContent() }
             jsonPath("$.code") { value("PG_DECLINED") }
         }
@@ -170,15 +170,15 @@ class PaymentApiTest : ApiTestSupport() {
         val paymentId = paymentId(rentalId)
         stubCancel(okJson("""{"paymentKey":"pk_1","orderId":"o","status":"PARTIAL_CANCELED","totalAmount":2650,"balanceAmount":1650}"""))
 
-        postJson("/payments/$paymentId/cancel", """{"amount":1000,"reason":"고객 불편 보상"}""").andExpect {
+        postJson("/api/v1/payments/$paymentId/cancel", """{"amount":1000,"reason":"고객 불편 보상"}""").andExpect {
             jsonPath("$.status") { value("PARTIAL_CANCELED") }
             jsonPath("$.balanceAmount") { value(1650) }
         }
-        postJson("/payments/$paymentId/cancel", """{"amount":2000,"reason":"초과"}""").andExpect {
+        postJson("/api/v1/payments/$paymentId/cancel", """{"amount":2000,"reason":"초과"}""").andExpect {
             status { isBadRequest() }
             jsonPath("$.code") { value("CANCEL_AMOUNT_EXCEEDED") }
         }
-        postJson("/payments/$paymentId/cancel", """{"reason":"전액 환불"}""").andExpect {
+        postJson("/api/v1/payments/$paymentId/cancel", """{"reason":"전액 환불"}""").andExpect {
             jsonPath("$.status") { value("CANCELED") }
             jsonPath("$.balanceAmount") { value(0) }
         }
@@ -196,7 +196,7 @@ class PaymentApiTest : ApiTestSupport() {
                 .withBody("""{"code":"NOT_CANCELABLE_PAYMENT","message":"취소 할 수 없는 결제 입니다."}"""),
         )
 
-        postJson("/payments/${paymentId(rentalId)}/cancel", """{"amount":1000,"reason":"보상"}""").andExpect {
+        postJson("/api/v1/payments/${paymentId(rentalId)}/cancel", """{"amount":1000,"reason":"보상"}""").andExpect {
             status { isUnprocessableContent() }
         }
         val row = jdbc.queryForMap("select status, balance_amount from payments where rental_id = ?", rentalId)
