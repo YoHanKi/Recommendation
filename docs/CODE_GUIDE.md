@@ -138,4 +138,8 @@ flowchart LR
 | 외부 연동 설정값 (`@ConfigurationProperties`) | 쓰는 쪽인 infrastructure에 두고, `support.config`에서 `@ConfigurationPropertiesScan("com.whik.infrastructure")`처럼 **문자열 패키지**로 등록한다 | support가 infrastructure 클래스를 import하지 않게 한다 |
 | 비밀 값 (PG 시크릿 키, MID) | 저장소에 두지 않는다. `application.yml`에는 `${환경변수:}` 자리만 두고, 설정 클래스의 `toString()`은 가린다 | 커밋된 키는 지워도 이력에 남는다 |
 | 암복호화·해시 유틸 | `support.crypto`에 둔다. 방식(컨버터/명시적 호출 등)은 구현할 때 비교해서 정한다 | 도메인 개념을 모르는 기술 기능이다 |
+| 도메인 enum을 presentation에서 써야 할 때 (약관 종류, 상태) | 요청·응답에서는 문자열로 주고받는다. 문자열 → 도메인 enum 변환은 application(또는 enum의 companion 파서)이 하고, 모르는 값은 `INVALID_REQUEST` | presentation은 domain을 import하지 않는다 (1.1) |
+| 엔티티 프로퍼티의 setter | `private set` 대신 `protected set` | kotlin-allopen이 엔티티를 open으로 만들어 open 프로퍼티에는 private setter를 둘 수 없다. 외부 대입을 막는 목적은 같다 |
+| 외부 호출이 있는 유스케이스의 트랜잭션 | 메서드에 `@Transactional`을 붙이지 않고 `support.tx.TransactionRunner`로 "저장 → 외부 호출 → 결과 저장"을 구간별로 나눈다. 트랜잭션 밖에서 읽은 엔티티는 준영속이라, 바꾸기 전에 다음 구간에서 다시 읽는다 | `@Transactional`은 메서드 전체를 한 트랜잭션으로 묶어 외부 호출까지 안에 넣는다 (1.2) |
+| 외부 결과를 상태로 기록하는 엔티티 (결제) | 엔티티가 "보낼 준비"(`beginXxx`)로 요청과 기록을 만들어 돌려주고, 결과를 `applyXxxResult(결과)`로 받아 직접 판단한다 | 서비스에 `when (결과)` 분기가 쌓이지 않는다 |
 | DTO 변환 함수 위치 | 변환 대상 DTO 쪽의 companion `from(...)` 또는 확장 함수. Response는 Result에서, Result는 엔티티에서 만든다 | 변환 방향이 의존 방향과 같아진다 |

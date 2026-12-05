@@ -1,7 +1,7 @@
 # 기능 MVP 설계 (Phase 2)
 
-- 상태: 초안 (리뷰 대기). PG 연동(3.3)은 기본 기능 구현됨
-- 날짜: 2026-12-04
+- 상태: 구현됨 (설계 리뷰 대기). 구현하며 바뀐 점은 각 절과 [study-log Phase 2](study-log.md#phase-2)에 표시
+- 날짜: 2026-12-04 (구현 반영 2026-12-05)
 - 관련: [ADR-0002 코드 구조](adr/0002-module-structure.md), [코드 가이드](CODE_GUIDE.md), [문제 정의서](01-problem-definition.md), [서비스 기획서](service/service-overview.md)
 
 ## 1. 범위
@@ -28,9 +28,10 @@
 | 메서드 | 경로 | 하는 일 | 호출자 |
 |---|---|---|---|
 | POST | `/members` | 가입 (본인인증 결과 토큰 + 약관 동의) | 이용자 앱 |
+| GET | `/members/me` | 내 정보 (마스킹 값) | 이용자 앱 |
 | POST | `/members/me/license` | 운전면허 등록·진위 확인 | 이용자 앱 |
-| POST | `/members/me/payment-methods/registrations` | 카드 등록 시작: 사용할 PG와 등록창 정보(토스: `customerKey`, 이지페이: 등록창 URL) | 이용자 앱 |
-| POST | `/members/me/payment-methods` | 카드 등록 완료: PG 인증 결과(토스 `authKey`, 이지페이 `authorizationId`)로 빌링키 발급 | 이용자 앱 |
+| POST | `/members/me/payment-methods/registrations` | 카드 등록 시작: 등록 시도(`registrationId`)를 만들고 사용할 PG와 등록창 정보(토스: `customerKey`, 이지페이: 등록창 URL)를 준다 | 이용자 앱 |
+| POST | `/members/me/payment-methods` | 카드 등록 완료: `registrationId` + PG 인증 결과(토스 `authKey`, 이지페이 `authorizationId`)로 빌링키 발급 | 이용자 앱 |
 | DELETE | `/members/me/payment-methods/{id}` | 카드 삭제 | 이용자 앱 |
 | POST | `/devices` | 기기 등록 | 관리자 |
 | GET | `/devices/nearby?lat=&lng=&radius=` | 반경 안 대여 가능 기기 | 이용자 앱 |
@@ -371,15 +372,14 @@ classDiagram
             PARTIAL_CANCELED
             CANCELED
         }
-        class PaymentGatewayResolver {
+        class PaymentGateway {
             <<port>>
-            +provider() PgProvider
+            +provider PgProvider
             +startBillingKeyRegistration(request) RegistrationStart
             +issueBillingKey(request) BillingKeyResult
             +approve(request) PgResult
             +cancel(request) PgResult
-            +inquire(transaction) PgResult
-            +deleteBillingKey(billingKey)
+            +inquire(request) PgResult
         }
         class PaymentGatewayResolver {
             <<port>>
@@ -390,7 +390,8 @@ classDiagram
     Payment --> PaymentStatus
     Payment --> PgProvider
     PaymentMethod --> PgProvider
-    Payment "1" *-- "1..*" PgTransaction : 승인·취소 요청 이력
+    Payment "1" *-- "1..*" PgTransaction : 승인·취소·망취소 요청 이력 (요청별 orderId·멱등 키)
+    PaymentMethodRegistration ..> PaymentMethod : 완료 시 만듦
     Payment ..> PaymentMethod : paymentMethodId
     PaymentGatewayResolver ..> PaymentGateway
 ```
@@ -535,7 +536,7 @@ sequenceDiagram
 
 - **PG 호출은 DB 트랜잭션 밖에서 한다.** 트랜잭션 안에서 외부 호출을 하면 PG가 느릴 때 DB 커넥션을 붙잡고, 롤백돼도 PG 승인은 되돌아가지 않는다.
 - 반납(`ReturnService`)과 결제(`PaymentService`)는 서로 호출하지 않고 `RentalEnded` 이벤트로 이어진다. 반납 서비스가 결제까지 알면 뚱뚱해진다.
-- 커밋 후 결제 처리 전에 서버가 죽으면 결제가 빠진다. 이걸 어떻게 보장할지는 7장의 결정 대기 항목이다.
+- 커밋 후 결제 처리 전에 서버가 죽으면 결제가 빠진다. 반납 1분 후에도 결제가 시작되지 않은 대여를 찾는 누락 스캔으로 메우고, 이벤트와 스캔이 겹쳐도 `Payment`의 `@Version`으로 한 번만 승인한다 ([ADR-0005](adr/0005-payment-reliability.md)).
 
 ### 5.4 레이어별 클래스 (대여·반납·결제)
 
@@ -651,21 +652,22 @@ com.whik
     ├── config      JpaConfig, ClockConfig
     ├── error       ErrorCode, WhikException
     ├── web         ErrorResponse, GlobalExceptionHandler, 회원 ID 헤더 처리
-    └── crypto      개인정보 암복호화, 블라인드 인덱스 (방식은 7장에서 결정)
+    ├── crypto      개인정보 암복호화(AES-GCM), 블라인드 인덱스(HMAC), 암호화 컨버터 공통부 (ADR-0004)
+    └── tx          TransactionRunner (외부 호출을 트랜잭션 밖에 두려고 구간별 트랜잭션)
 ```
 
-## 7. 결정 대기
+## 7. 결정 대기와 결정된 것
 
 코드 가이드와 진행 원칙에 따라, 아래는 **구현하면서 그 문제를 만났을 때** 후보를 직접 만들어 비교하고 고른다.
 
 | 항목 | 후보 | 비교할 것 |
 |---|---|---|
-| 개인정보 암복호화 방식 | JPA `AttributeConverter` / 서비스에서 명시적 암복호화(포트) / DB `pgcrypto` / Jasypt | 엔티티가 평문을 들고 있는가, 키가 DB로 넘어가는가, 테스트 용이성, 레이어 규칙과 맞는가 |
+| 개인정보 암복호화 방식 | **잠정 결정: JPA `AttributeConverter`** ([ADR-0004](adr/0004-personal-data-encryption.md)). 명시적 포트와의 비교 EXP TBD | 엔티티가 평문을 들고 있는가, 키가 DB로 넘어가는가, 테스트 용이성, 레이어 규칙과 맞는가 |
 | 암호화 키 관리 | 환경변수 키 / 클라우드 KMS 봉투 암호화 | 키 교체(키 버전), 로컬 개발 편의 |
-| 블라인드 인덱스 | HMAC-SHA256 (별도 키) / 결정적 암호화 | 검색 가능 범위, 유출 시 추측 가능성 |
-| 반납 → 결제 연결의 신뢰성 | 커밋 후 이벤트(`@TransactionalEventListener`) / 아웃박스 테이블 + 폴러 / 미결제 대여 주기 스캔 | 서버가 죽었을 때 결제 누락, 중복 실행 |
-| `UNKNOWN` 결제 대사 | 즉시 재조회 / 주기 대사 배치 | 이중 결제 0건 보장, 지연 |
+| 블라인드 인덱스 | **결정: HMAC-SHA256 (별도 키)** ([ADR-0004](adr/0004-personal-data-encryption.md)) | 검색 가능 범위, 유출 시 추측 가능성 |
+| 반납 → 결제 연결의 신뢰성 | **잠정 결정: 커밋 후 이벤트 + 누락 스캔** ([ADR-0005](adr/0005-payment-reliability.md)). 아웃박스는 재검토 후보 | 서버가 죽었을 때 결제 누락, 중복 실행 |
+| `UNKNOWN` 결제 대사 | **잠정 결정: 주기 대사 배치** ([ADR-0005](adr/0005-payment-reliability.md)) | 이중 결제 0건 보장, 지연 |
 | 쿼리 방식 | QueryDSL / MyBatis / Kotlin JDSL / Spring Data 기본 | [study-log](study-log.md) Phase 1 기록 참고 |
 | PG 서킷 브레이커 설정값 | 창 크기, 실패율·느린 호출 기준, 열림 유지 시간 | 실측(EXP)으로 조정. 지금은 기본값 ([ADR-0003](adr/0003-pg-integration.md)) |
-| 스키마 관리 | JPA `ddl-auto` / Flyway | |
+| 스키마 관리 | **결정: Flyway + `ddl-auto: validate`** (도구 선택이라 ADR 없음) | |
 
