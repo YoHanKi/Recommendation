@@ -2,6 +2,7 @@ package com.whik.infrastructure.identity
 
 import com.whik.domain.identity.BirthDate
 import com.whik.domain.identity.ConnectingInfo
+import com.whik.domain.identity.LicenseNumber
 import com.whik.domain.identity.PersonName
 import com.whik.domain.identity.PhoneNumber
 import com.whik.support.crypto.EncryptedAttributeConverter
@@ -31,6 +32,12 @@ class PersonNameConverter(
 class BirthDateConverter(
     cipher: PersonalDataCipher,
 ) : EncryptedAttributeConverter<BirthDate>(cipher, { it.value.toString() }, { BirthDate(LocalDate.parse(it)) })
+
+@Immutable
+@Converter(autoApply = true)
+class LicenseNumberConverter(
+    cipher: PersonalDataCipher,
+) : EncryptedAttributeConverter<LicenseNumber>(cipher, { it.value }, ::LicenseNumber)
 
 @Immutable
 @Converter(autoApply = true)

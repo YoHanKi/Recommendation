@@ -20,4 +20,5 @@ enum class ErrorCode(
     REQUIRED_TERMS_NOT_AGREED(HttpStatus.BAD_REQUEST, "필수 약관에 동의해야 합니다"),
     UNDER_AGE(HttpStatus.FORBIDDEN, "가입 가능한 나이가 아닙니다"),
     ALREADY_JOINED(HttpStatus.CONFLICT, "이미 가입한 회원입니다"),
+    UNIQUE_ID_CONSENT_REQUIRED(HttpStatus.BAD_REQUEST, "고유식별정보 처리에 동의해야 운전면허를 등록할 수 있습니다"),
 }

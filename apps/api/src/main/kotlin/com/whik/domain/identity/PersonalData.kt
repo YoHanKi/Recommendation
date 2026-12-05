@@ -45,6 +45,26 @@ data class BirthDate(
     override fun toString(): String = "BirthDate(****)"
 }
 
+/** 운전면허번호. 고유식별정보라 암호화가 법정 의무다. 숫자 12자리만 저장한다 (11-23-123456-78 → 112312345678). */
+data class LicenseNumber(
+    val value: String,
+) {
+    init {
+        require(PATTERN.matches(value)) { "운전면허번호 형식이 아니다" }
+    }
+
+    /** **-**-******-78 */
+    fun masked(): String = "**-**-******-${value.takeLast(2)}"
+
+    override fun toString(): String = "LicenseNumber(${masked()})"
+
+    companion object {
+        private val PATTERN = Regex("^\\d{12}$")
+
+        fun of(raw: String): LicenseNumber = LicenseNumber(raw.filter(Char::isDigit))
+    }
+}
+
 /** 숫자만 저장한다 (01012345678). */
 data class PhoneNumber(
     val value: String,
