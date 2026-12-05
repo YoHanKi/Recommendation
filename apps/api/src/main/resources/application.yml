@@ -71,6 +71,11 @@ whik:
     scheduling:
       enabled: true
       generate-delay: 60s
+  # 보존 기한 파기 (재가입 제한 30일, 위치 보고 6개월)
+  privacy:
+    scheduling:
+      enabled: true
+      purge-cron: "0 30 3 * * *"
 
 # PG별 서킷 브레이커. 기본값만 잡아 둔 상태이며 값은 실측으로 조정한다.
 resilience4j:

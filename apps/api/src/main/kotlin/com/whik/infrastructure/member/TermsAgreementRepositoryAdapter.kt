@@ -11,4 +11,6 @@ class TermsAgreementRepositoryAdapter(
     override fun saveAll(agreements: List<TermsAgreement>): List<TermsAgreement> = jpa.saveAll(agreements)
 
     override fun save(agreement: TermsAgreement): TermsAgreement = jpa.save(agreement)
+
+    override fun findActiveByMemberId(memberId: Long): List<TermsAgreement> = jpa.findByMemberIdAndWithdrawnAtIsNull(memberId)
 }

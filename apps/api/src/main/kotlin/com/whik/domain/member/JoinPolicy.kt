@@ -18,8 +18,10 @@ object JoinPolicy {
         agreedTerms: Set<TermsType>,
         alreadyJoined: Boolean,
         today: LocalDate,
+        rejoinRestricted: Boolean = false,
     ) {
         if (alreadyJoined) throw WhikException(ErrorCode.ALREADY_JOINED)
+        if (rejoinRestricted) throw WhikException(ErrorCode.REJOIN_RESTRICTED)
         if (!agreedTerms.containsAll(TermsType.REQUIRED_FOR_JOIN)) throw WhikException(ErrorCode.REQUIRED_TERMS_NOT_AGREED)
         if (birthDate.ageAt(today) < MINIMUM_AGE) throw WhikException(ErrorCode.UNDER_AGE)
     }

@@ -17,6 +17,9 @@ whik:
   operation:
     scheduling:
       enabled: false
+  privacy:
+    scheduling:
+      enabled: false
   pg:
     toss:
       secret-key: test_sk_dummy

@@ -52,6 +52,13 @@ class Member private constructor(
 
     fun isActive(): Boolean = status == MemberStatus.ACTIVE
 
+    /** 탈퇴. 개인정보 파기는 MemberWithdrawal이 함께 한다 */
+    fun withdraw(at: Instant) {
+        check(status != MemberStatus.WITHDRAWN) { "이미 탈퇴한 회원이다" }
+        status = MemberStatus.WITHDRAWN
+        withdrawnAt = at
+    }
+
     companion object {
         private const val REFERRAL_CODE_LENGTH = 8
         private const val REFERRAL_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"

@@ -21,6 +21,8 @@ enum class ErrorCode(
     REQUIRED_TERMS_NOT_AGREED(HttpStatus.BAD_REQUEST, "필수 약관에 동의해야 합니다"),
     UNDER_AGE(HttpStatus.FORBIDDEN, "가입 가능한 나이가 아닙니다"),
     ALREADY_JOINED(HttpStatus.CONFLICT, "이미 가입한 회원입니다"),
+    REJOIN_RESTRICTED(HttpStatus.CONFLICT, "탈퇴 후 30일 동안은 다시 가입할 수 없습니다"),
+    WITHDRAWAL_BLOCKED(HttpStatus.CONFLICT, "이용 중이거나 결제가 끝나지 않은 대여가 있어 탈퇴할 수 없습니다"),
     UNIQUE_ID_CONSENT_REQUIRED(HttpStatus.BAD_REQUEST, "고유식별정보 처리에 동의해야 운전면허를 등록할 수 있습니다"),
 
     // 기기

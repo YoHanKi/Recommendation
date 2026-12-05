@@ -51,6 +51,9 @@ class LocationReport private constructor(
         protected set
 
     companion object {
+        /** 위치정보 이용·제공사실 확인자료 보존 기간 (위치정보법, 6개월 이상). 지나면 파기한다 */
+        val RETENTION: java.time.Duration = java.time.Duration.ofDays(180)
+
         fun of(
             deviceId: Long,
             position: GeoPoint,

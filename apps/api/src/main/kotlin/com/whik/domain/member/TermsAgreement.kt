@@ -46,6 +46,13 @@ class TermsAgreement private constructor(
     var withdrawnAt: Instant? = null
         protected set
 
+    fun isActive(): Boolean = withdrawnAt == null
+
+    /** 동의 철회. 이력은 지우지 않고 철회 시각을 남긴다 */
+    fun withdraw(at: Instant) {
+        if (withdrawnAt == null) withdrawnAt = at
+    }
+
     companion object {
         /** 지금 시행 중인 버전에 동의한다. */
         fun agree(

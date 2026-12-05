@@ -11,4 +11,6 @@ class DriverLicenseRepositoryAdapter(
     override fun save(license: DriverLicense): DriverLicense = jpa.save(license)
 
     override fun findByMemberId(memberId: Long): DriverLicense? = jpa.findByMemberId(memberId)
+
+    override fun delete(license: DriverLicense) = jpa.delete(license)
 }

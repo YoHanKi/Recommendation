@@ -4,6 +4,7 @@ import com.whik.domain.identity.IdentityIndexer
 import com.whik.domain.identity.IdentityVerification
 import com.whik.domain.identity.IdentityVerificationRepository
 import com.whik.domain.identity.IdentityVerifier
+import com.whik.domain.identity.WithdrawnIdentityRepository
 import com.whik.domain.member.JoinPolicy
 import com.whik.domain.member.Member
 import com.whik.domain.member.MemberRepository
@@ -30,6 +31,7 @@ class JoinService(
     private val termsAgreementRepository: TermsAgreementRepository,
     private val identityRepository: IdentityVerificationRepository,
     private val referralRepository: ReferralRepository,
+    private val withdrawnIdentityRepository: WithdrawnIdentityRepository,
     private val eventPublisher: ApplicationEventPublisher,
     private val tx: TransactionRunner,
     private val clock: Clock,
@@ -44,8 +46,11 @@ class JoinService(
         val verified = identityVerifier.verify(command.identityToken)
         val now = clock.instant()
         return tx.write {
-            val alreadyJoined = identityRepository.existsByCiIndex(identityIndexer.indexOf(verified.ci))
-            JoinPolicy.check(verified.birthDate, agreedTerms, alreadyJoined, ServiceTime.dateOf(now))
+            val ciIndex = identityIndexer.indexOf(verified.ci)
+            JoinPolicy.check(
+                verified.birthDate, agreedTerms, identityRepository.existsByCiIndex(ciIndex), ServiceTime.dateOf(now),
+                rejoinRestricted = withdrawnIdentityRepository.isRestricted(ciIndex, now),
+            )
             val referrer = command.referralCode?.let { memberRepository.findByReferralCode(it.uppercase()) ?: throw WhikException(ErrorCode.INVALID_REFERRAL_CODE) }
 
             val member = memberRepository.save(Member.join(UUID.randomUUID().toString(), now))

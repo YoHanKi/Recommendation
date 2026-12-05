@@ -18,4 +18,6 @@ class PaymentMethodRepositoryAdapter(
 
     override fun findLatestActive(memberId: Long): PaymentMethod? =
         jpa.findFirstByMemberIdAndStatusOrderByRegisteredAtDescIdDesc(memberId, PaymentMethodStatus.ACTIVE)
+
+    override fun findActiveByMemberId(memberId: Long): List<PaymentMethod> = jpa.findByMemberIdAndStatus(memberId, PaymentMethodStatus.ACTIVE)
 }

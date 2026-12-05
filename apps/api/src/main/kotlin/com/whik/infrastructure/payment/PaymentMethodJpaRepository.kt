@@ -10,6 +10,11 @@ interface PaymentMethodJpaRepository : JpaRepository<PaymentMethod, Long> {
         memberId: Long,
     ): PaymentMethod?
 
+    fun findByMemberIdAndStatus(
+        memberId: Long,
+        status: PaymentMethodStatus,
+    ): List<PaymentMethod>
+
     fun findFirstByMemberIdAndStatusOrderByRegisteredAtDescIdDesc(
         memberId: Long,
         status: PaymentMethodStatus,

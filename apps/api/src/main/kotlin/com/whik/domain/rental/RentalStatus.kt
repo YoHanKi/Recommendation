@@ -15,5 +15,8 @@ enum class RentalStatus {
     companion object {
         /** 진행 중인 대여 (회원당 하나) */
         val IN_PROGRESS: Set<RentalStatus> = setOf(UNLOCKING, ACTIVE)
+
+        /** 끝나지 않은 대여: 진행 중이거나 결제가 끝나지 않았다 (탈퇴를 막는다) */
+        val UNSETTLED: Set<RentalStatus> = setOf(UNLOCKING, ACTIVE, ENDED, PAYMENT_FAILED)
     }
 }

@@ -13,4 +13,6 @@ class IdentityVerificationRepositoryAdapter(
     override fun findByMemberId(memberId: Long): IdentityVerification? = jpa.findByMemberId(memberId)
 
     override fun existsByCiIndex(ciIndex: String): Boolean = jpa.existsByCiIndex(ciIndex)
+
+    override fun delete(identity: IdentityVerification) = jpa.delete(identity)
 }
