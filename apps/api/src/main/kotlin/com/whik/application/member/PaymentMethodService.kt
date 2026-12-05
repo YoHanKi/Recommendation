@@ -3,7 +3,6 @@ package com.whik.application.member
 import com.whik.application.payment.PaymentProperties
 import com.whik.domain.member.MemberRepository
 import com.whik.domain.payment.PaymentGatewayResolver
-import com.whik.domain.payment.PaymentMethod
 import com.whik.domain.payment.PaymentMethodRegistration
 import com.whik.domain.payment.PaymentMethodRegistrationRepository
 import com.whik.domain.payment.PaymentMethodRepository
@@ -71,27 +70,4 @@ class PaymentMethodService(
     ): PaymentMethodRegistration =
         registrationRepository.findByIdAndMemberId(registrationId, memberId)
             ?: throw WhikException(ErrorCode.PAYMENT_METHOD_REGISTRATION_NOT_FOUND)
-}
-
-/**
- * @property customerKey 토스: 앱이 등록창 SDK에 넘길 구매자 키
- * @property authPageUrl 이지페이: 앱이 열 등록창 주소
- */
-data class RegistrationResult(
-    val registrationId: Long,
-    val pgProvider: String,
-    val customerKey: String?,
-    val authPageUrl: String?,
-)
-
-data class PaymentMethodResult(
-    val paymentMethodId: Long,
-    val pgProvider: String,
-    val cardCompany: String?,
-    val cardLast4: String?,
-) {
-    companion object {
-        fun from(method: PaymentMethod): PaymentMethodResult =
-            PaymentMethodResult(method.id, method.pgProvider.name, method.cardCompany, method.cardLast4)
-    }
 }
