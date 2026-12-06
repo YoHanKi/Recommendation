@@ -1,0 +1,13 @@
+{
+  "name": "whik-capture",
+  "private": true,
+  "description": "Grafana 패널·Explore(트레이스·프로파일) 화면을 시간 범위를 고정해 캡처하고 빨간 상자·설명을 그린다 (모니터링 가이드 8장)",
+  "type": "module",
+  "scripts": {
+    "capture": "node capture.mjs",
+    "setup": "playwright install chromium"
+  },
+  "devDependencies": {
+    "playwright": "1.65.2"
+  }
+}

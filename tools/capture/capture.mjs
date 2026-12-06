@@ -1,0 +1,191 @@
+// Grafana 화면 캡처 도구 (모니터링 가이드 8장 규칙).
+// 시간 범위를 절대값으로 고정해 패널·Explore(트레이스, 프로파일) 화면을 찍고, 캡처 전에 빨간 상자와 짧은 설명을 덧그린다.
+//
+//   cd tools/capture && npm ci && npm run setup     (처음 한 번: Playwright + Chromium)
+//   node capture.mjs <shots.json> [--meta <run>/meta.json] [--var 이름=값 ...] [--only 이름] [--dry-run]
+//
+// shots.json 형식 (예: shots.example.json)
+// {
+//   "grafana": "http://localhost:3000",
+//   "outDir": "../../docs/assets/captures/phase03",     // shots.json 기준 상대 경로
+//   "meta": "../../experiments/exp02-pg-in-tx/runs/<run>/meta.json",  // 선택. ${...} 식에서 meta.startMs 등으로 쓴다
+//   "vars": { "a": 1 },                                  // 선택. ${...} 식에서 이름으로 쓴다
+//   "defaults": { "width": 1200, "height": 520, "theme": "light" },
+//   "shots": [
+//     {
+//       "name": "20261206-P2-grafana-exp02-hikari-A",     // 파일 이름 (.png는 자동)
+//       "panel": { "dashboard": "exp02-pool", "id": 1 },  // 대시보드 패널 하나 (d-solo)
+//       "from": "${meta.startMs - 10000}", "to": "${meta.endMs + 10000}",
+//       "boxes": [
+//         { "time": ["${meta.returnAtMs}", "${meta.returnAtMs + 30000}"], "label": "반납 20건" },  // 그래프의 시간 구간
+//         { "x": 0.1, "y": 0.2, "w": 0.3, "h": 0.4, "label": "비율 좌표" },                       // 캡처 영역 기준 비율(0~1) 또는 px
+//         { "selector": "text=pending", "pad": 4, "label": "범례" }                                // 요소 둘레
+//       ]
+//     },
+//     { "name": "...", "trace": "<traceId>", "from": ..., "to": ..., "height": 900 },             // Tempo 트레이스 보기
+//     { "name": "...", "profile": { "type": "wall:wall:nanoseconds:wall:nanoseconds",
+//                                   "selector": "{service_name=\"whik-api-exp\"}" }, "from": ..., "to": ... }, // Pyroscope 플레임 그래프
+//     { "name": "...", "url": "/explore?...", "waitFor": "css 선택자", "clip": "css 선택자" }  // 그 밖의 화면
+//   ]
+// }
+//
+// 개인정보가 화면에 나오면 찍지 않는다 (가이드 8장). 실험 데이터는 가짜 값만 쓰지만, 다른 화면을 찍을 때는 확인한다.
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const args = process.argv.slice(2);
+const valueOf = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : null);
+const flagValues = new Set(['--meta', '--var', '--only'].flatMap((f) => args.flatMap((a, i) => (a === f ? [i + 1] : []))));
+const configPath = args.find((a, i) => !a.startsWith('--') && !flagValues.has(i));
+if (!configPath) {
+  console.error('사용법: node capture.mjs <shots.json> [--meta <run>/meta.json] [--var 이름=값 ...] [--only 이름] [--dry-run]');
+  process.exit(2);
+}
+const only = valueOf('--only');
+const dryRun = args.includes('--dry-run');
+
+const configDir = path.dirname(path.resolve(configPath));
+const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+// --meta는 현재 디렉터리 기준, 설정 파일의 meta는 설정 파일 기준 경로
+const metaPath = valueOf('--meta') ? path.resolve(valueOf('--meta')) : config.meta ? path.resolve(configDir, config.meta) : null;
+const meta = metaPath ? JSON.parse(fs.readFileSync(metaPath, 'utf8')) : {};
+const cliVars = Object.fromEntries(args.flatMap((a, i) => (a === '--var' ? [args[i + 1].split(/=(.*)/s).slice(0, 2)] : [])));
+const vars = { meta, ...cliVars };
+// 설정 파일의 vars도 ${...} 식을 쓸 수 있다 (앞에 정의한 vars·meta 참조). 명령줄 --var가 이긴다
+for (const [k, v] of Object.entries(config.vars || {})) if (!(k in cliVars)) vars[k] = resolve(v);
+const grafana = (config.grafana || 'http://localhost:3000').replace(/\/$/, '');
+const outDir = path.resolve(configDir, config.outDir || '.');
+const defaults = { width: 1200, height: 520, theme: 'light', ...(config.defaults || {}) };
+
+/** "${식}"을 meta·vars로 계산한다. 문자열 전체가 식 하나면 숫자로 돌려준다 (로컬 설정 파일 전용) */
+function resolve(value) {
+  if (typeof value !== 'string') return value;
+  const evaluate = (expr) => Function(...Object.keys(vars), `return (${expr});`)(...Object.values(vars));
+  const whole = value.match(/^\$\{([^}]+)\}$/);
+  if (whole) return evaluate(whole[1]);
+  return value.replace(/\$\{([^}]+)\}/g, (_, expr) => String(evaluate(expr)));
+}
+const deep = (v) => (Array.isArray(v) ? v.map(deep) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x)])) : resolve(v));
+
+function explorePane(query, from, to) {
+  const panes = { a: { datasource: query.datasource.uid, queries: [query], range: { from: String(from), to: String(to) } } };
+  return `/explore?schemaVersion=1&orgId=1&panes=${encodeURIComponent(JSON.stringify(panes))}`;
+}
+
+function shotUrl(shot, theme) {
+  const { from, to } = shot;
+  if (shot.panel) {
+    const p = new URLSearchParams({ orgId: '1', panelId: String(shot.panel.id), from: String(from), to: String(to), theme });
+    Object.entries(shot.panel.vars || {}).forEach(([k, v]) => p.set(`var-${k}`, String(v)));
+    return `/d-solo/${shot.panel.dashboard}/_?${p}`;
+  }
+  if (shot.trace) {
+    return explorePane({ refId: 'A', datasource: { type: 'tempo', uid: 'tempo' }, queryType: 'traceql', query: shot.trace }, from, to) + `&theme=${theme}`;
+  }
+  if (shot.profile) {
+    const q = {
+      refId: 'A',
+      datasource: { type: 'grafana-pyroscope-datasource', uid: 'pyroscope' },
+      queryType: 'profile',
+      profileTypeId: shot.profile.type,
+      labelSelector: shot.profile.selector,
+      groupBy: [],
+    };
+    return explorePane(q, from, to) + `&theme=${theme}`;
+  }
+  return shot.url;
+}
+
+/** 캡처 영역(clip) 기준으로 상자 좌표(px)를 계산한다 */
+async function boxRects(page, box, area) {
+  if (box.selector) {
+    const pad = box.pad ?? 4;
+    const rects = await page.locator(box.selector).evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()));
+    if (rects.length === 0) {
+      console.warn(`  ! 상자 선택자에 맞는 요소 없음, 상자 없이 찍는다: ${box.selector}`);
+      return [];
+    }
+    return rects.slice(0, box.max ?? 1).map((r) => ({ x: r.x - pad, y: r.y - pad, w: r.width + pad * 2, h: r.height + pad * 2 }));
+  }
+  if (box.time) {
+    // 시계열 그래프(uPlot)의 그리기 영역(.u-over)에서 시간 → x 좌표
+    const plots = await page.locator(box.plot || '.u-over').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()));
+    if (plots.length === 0) {
+      console.warn('  ! 그래프 영역이 없다 (데이터 없음?). 상자 없이 찍는다');
+      return [];
+    }
+    const plot = plots[0];
+    const [t0, t1] = box.time.map(Number);
+    const span = Number(box.rangeTo) - Number(box.rangeFrom);
+    const x0 = plot.x + ((t0 - box.rangeFrom) / span) * plot.width;
+    const x1 = plot.x + ((t1 - box.rangeFrom) / span) * plot.width;
+    return [{ x: x0, y: plot.y, w: Math.max(4, x1 - x0), h: plot.height }];
+  }
+  const scale = (v, size) => (v <= 1 ? v * size : v);
+  return [{ x: area.x + scale(box.x, area.width), y: area.y + scale(box.y, area.height), w: scale(box.w, area.width), h: scale(box.h, area.height) }];
+}
+
+async function drawBoxes(page, rects) {
+  await page.evaluate((items) => {
+    const layer = document.createElement('div');
+    layer.id = 'whik-capture-overlay';
+    Object.assign(layer.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: '2147483647' });
+    for (const { x, y, w, h, label, color } of items) {
+      const box = document.createElement('div');
+      Object.assign(box.style, {
+        position: 'fixed', left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px`,
+        border: `3px solid ${color}`, borderRadius: '4px', boxSizing: 'border-box',
+      });
+      layer.appendChild(box);
+      if (label) {
+        const tag = document.createElement('div');
+        tag.textContent = label;
+        Object.assign(tag.style, {
+          position: 'fixed', left: `${x}px`, top: `${Math.max(0, y - 22)}px`, background: color, color: '#fff',
+          font: 'bold 13px/18px sans-serif', padding: '1px 6px', borderRadius: '3px', whiteSpace: 'nowrap',
+        });
+        layer.appendChild(tag);
+      }
+    }
+    document.body.appendChild(layer);
+  }, rects);
+}
+
+const browser = dryRun ? null : await chromium.launch();
+fs.mkdirSync(outDir, { recursive: true });
+for (const raw of config.shots) {
+  if (only && raw.name !== only && (() => { try { return resolve(raw.name); } catch { return null; } })() !== only) continue;
+  let shot;
+  try {
+    shot = deep({ ...defaults, ...raw });
+  } catch (e) {
+    // 예: 트레이스 캡처인데 --var traceId=...를 주지 않았다
+    console.log(`${raw.name}: 건너뜀 (${e.message})`);
+    continue;
+  }
+  const url = grafana + shotUrl(shot, shot.theme);
+  const file = path.join(outDir, `${shot.name}.png`);
+  console.log(`${shot.name}\n  ${url}`);
+  if (dryRun) continue;
+
+  const page = await browser.newPage({ viewport: { width: shot.width, height: shot.height }, deviceScaleFactor: shot.scale ?? 1 });
+  await page.goto(url, { waitUntil: 'networkidle', timeout: 60000 });
+  if (shot.panel) await page.locator('.u-over, [data-testid="data-testid Panel status error"], .panel-empty').first().waitFor({ timeout: 30000 }).catch(() => {});
+  if (shot.waitFor) await page.locator(shot.waitFor).first().waitFor({ timeout: 30000 });
+  await page.waitForTimeout(shot.settleMs ?? 1500);
+
+  const area = shot.clip
+    ? await page.locator(shot.clip).first().evaluate((e) => e.getBoundingClientRect().toJSON())
+    : { x: 0, y: 0, width: shot.width, height: shot.height };
+  const rects = [];
+  for (const box of shot.boxes || []) {
+    const withRange = { ...box, rangeFrom: Number(shot.from), rangeTo: Number(shot.to) };
+    for (const r of await boxRects(page, withRange, area)) rects.push({ ...r, label: box.label, color: box.color || '#e5282b' });
+  }
+  if (rects.length) await drawBoxes(page, rects);
+  await page.screenshot({ path: file, clip: { x: area.x, y: area.y, width: area.width, height: area.height } });
+  await page.close();
+  console.log(`  → ${path.relative(process.cwd(), file)}`);
+}
+await browser?.close();

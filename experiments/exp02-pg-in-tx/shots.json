@@ -1,0 +1,196 @@
+{
+  "grafana": "http://localhost:3000",
+  "outDir": "../../docs/assets/captures/phase03",
+  "vars": {
+    "D": "${new Date(meta.startMs).toLocaleDateString(\"sv\").replaceAll(\"-\", \"\")}"
+  },
+  "defaults": {
+    "width": 1200,
+    "height": 520,
+    "theme": "light",
+    "from": "${meta.startMs - 10000}",
+    "to": "${meta.endMs + 10000}"
+  },
+  "shots": [
+    {
+      "name": "${D}-P13-grafana-exp02-hikari-${meta.condition}",
+      "panel": {
+        "dashboard": "exp02-pool",
+        "id": 1
+      },
+      "boxes": [
+        {
+          "time": [
+            "${meta.returnAtMs}",
+            "${meta.returnAtMs + 55000}"
+          ],
+          "label": "반납 ${meta.params.n}건 (${meta.condition})"
+        }
+      ]
+    },
+    {
+      "name": "${D}-P13-grafana-exp02-acquire-${meta.condition}",
+      "panel": {
+        "dashboard": "exp02-pool",
+        "id": 3
+      },
+      "boxes": [
+        {
+          "time": [
+            "${meta.returnAtMs}",
+            "${meta.returnAtMs + 55000}"
+          ],
+          "label": "반납 ${meta.params.n}건"
+        }
+      ]
+    },
+    {
+      "name": "${D}-P13-grafana-exp02-usage-${meta.condition}",
+      "panel": {
+        "dashboard": "exp02-pool",
+        "id": 4
+      },
+      "boxes": [
+        {
+          "time": [
+            "${meta.returnAtMs}",
+            "${meta.returnAtMs + 55000}"
+          ],
+          "label": "반납 ${meta.params.n}건"
+        }
+      ]
+    },
+    {
+      "name": "${D}-P13-grafana-exp02-tomcat-${meta.condition}",
+      "panel": {
+        "dashboard": "exp02-pool",
+        "id": 5
+      },
+      "boxes": [
+        {
+          "time": [
+            "${meta.returnAtMs}",
+            "${meta.returnAtMs + 55000}"
+          ],
+          "label": "반납 ${meta.params.n}건"
+        }
+      ]
+    },
+    {
+      "name": "${D}-P13-grafana-exp02-http-p99-${meta.condition}",
+      "panel": {
+        "dashboard": "exp02-pool",
+        "id": 6
+      },
+      "boxes": [
+        {
+          "time": [
+            "${meta.returnAtMs}",
+            "${meta.returnAtMs + 55000}"
+          ],
+          "label": "반납 ${meta.params.n}건"
+        }
+      ]
+    },
+    {
+      "name": "${D}-P13-grafana-exp02-http-errors-${meta.condition}",
+      "panel": {
+        "dashboard": "exp02-pool",
+        "id": 8
+      },
+      "boxes": [
+        {
+          "time": [
+            "${meta.returnAtMs}",
+            "${meta.returnAtMs + 55000}"
+          ],
+          "label": "반납 ${meta.params.n}건"
+        }
+      ]
+    },
+    {
+      "name": "${D}-P13-grafana-exp02-pg-client-${meta.condition}",
+      "panel": {
+        "dashboard": "exp02-pool",
+        "id": 9
+      },
+      "boxes": [
+        {
+          "time": [
+            "${meta.returnAtMs}",
+            "${meta.returnAtMs + 55000}"
+          ],
+          "label": "반납 ${meta.params.n}건"
+        }
+      ]
+    },
+    {
+      "name": "${D}-P13-grafana-exp02-pg-activity-${meta.condition}",
+      "panel": {
+        "dashboard": "exp02-pool",
+        "id": 10
+      },
+      "boxes": [
+        {
+          "time": [
+            "${meta.returnAtMs}",
+            "${meta.returnAtMs + 55000}"
+          ],
+          "label": "반납 ${meta.params.n}건"
+        }
+      ]
+    },
+    {
+      "name": "${D}-P13-grafana-exp02-circuit-${meta.condition}",
+      "panel": {
+        "dashboard": "exp02-pool",
+        "id": 15
+      },
+      "boxes": [
+        {
+          "time": [
+            "${meta.returnAtMs}",
+            "${meta.returnAtMs + 55000}"
+          ],
+          "label": "반납 ${meta.params.n}건"
+        }
+      ]
+    },
+    {
+      "name": "${D}-P13-grafana-exp02-async-executor-${meta.condition}",
+      "panel": {
+        "dashboard": "exp02-pool",
+        "id": 17
+      },
+      "boxes": [
+        {
+          "time": [
+            "${meta.returnAtMs}",
+            "${meta.returnAtMs + 55000}"
+          ],
+          "label": "반납 ${meta.params.n}건"
+        }
+      ]
+    },
+    {
+      "name": "${D}-P13-tempo-exp02-return-trace-${meta.condition}",
+      "trace": "${traceId}",
+      "width": 1600,
+      "height": 1100,
+      "waitFor": "text=connection",
+      "clip": "[data-testid=\"data-testid panel content\"]",
+      "boxes": []
+    },
+    {
+      "name": "${D}-P13-pyroscope-exp02-wall-${meta.condition}",
+      "profile": {
+        "type": "wall:wall:nanoseconds:wall:nanoseconds",
+        "selector": "{service_name=\"whik-api-exp\", run=\"${meta.runId}\"}"
+      },
+      "width": 1600,
+      "height": 1000,
+      "from": "${meta.returnAtMs}",
+      "to": "${meta.returnAtMs + 60000}"
+    }
+  ]
+}
