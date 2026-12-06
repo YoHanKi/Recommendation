@@ -1,0 +1,1141 @@
+{
+  "_usage": "Grafana(otel-lgtm) 사용 안내 캡처. 조건 A 실행 하나를 찍는다: node tools/capture/capture.mjs experiments/exp02-pg-in-tx/shots-lgtm-guide.json --meta experiments/exp02-pg-in-tx/runs/<A 실행>/meta.json --var ret=<그 실행에서 가장 긴 반납 트레이스 ID>. Diff flame graph의 비교 대상은 D 실행 meta.json의 startMs·endMs·returnAtMs를 --var dStartMs=.. dEndMs=.. dReturnAtMs=..로 준다. 기본값: A 20261206-190608-A, D 20261206-163506-D",
+  "grafana": "http://localhost:3000",
+  "outDir": "../../docs/assets/captures/phase03",
+  "vars": {
+    "D": "${new Date(meta.startMs).toLocaleDateString(\"sv\").replaceAll(\"-\", \"\")}",
+    "F": "${Math.floor((meta.startMs - 10000) / 10000) * 10000}",
+    "T": "${Math.ceil((meta.endMs + 10000) / 10000) * 10000}",
+    "R": "${meta.returnAtMs}",
+    "fromText": "${new Date(F).toLocaleString(\"sv\")}",
+    "toText": "${new Date(T).toLocaleString(\"sv\")}",
+    "app": "whik-api-exp",
+    "ret": "54c39dea202a1b55b163a6ecccf1c0af",
+    "dStartMs": 1796542551555,
+    "dEndMs": 1796542703819,
+    "dReturnAtMs": 1796542583000,
+    "iso": "${(ms) => new Date(ms).toISOString()}"
+  },
+  "defaults": {
+    "width": 1600,
+    "height": 900,
+    "theme": "light",
+    "from": "${F}",
+    "to": "${T}"
+  },
+  "shots": [
+    {
+      "name": "${D}-guide-grafana-menu",
+      "url": "/?theme=light",
+      "height": 440,
+      "steps": [
+        {
+          "click": "[aria-label=\"Expand section: Drilldown\"]"
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "boxes": [
+        {
+          "selector": "a[data-testid=\"data-testid Nav menu item\"][href=\"/dashboards\"]",
+          "pad": 2,
+          "label": "Dashboards: 만들어 둔 패널을 본다",
+          "labelPos": "right"
+        },
+        {
+          "selector": "a[data-testid=\"data-testid Nav menu item\"][href=\"/explore\"]",
+          "pad": 2,
+          "label": "Explore: 쿼리를 직접 써서 본다",
+          "labelPos": "right"
+        },
+        {
+          "selector": "a[data-testid=\"data-testid Nav menu item\"][href^=\"/a/grafana-\"]",
+          "union": true,
+          "pad": 2,
+          "label": "Drilldown: 쿼리 없이 클릭으로 둘러본다",
+          "labelPos": "right"
+        }
+      ]
+    },
+    {
+      "name": "${D}-guide-grafana-timepicker",
+      "metrics": {
+        "expr": "hikaricp_connections_pending{job=\"${app}\", pool=\"whik-main\"}",
+        "interval": "1s"
+      },
+      "from": "now-1h",
+      "to": "now",
+      "height": 540,
+      "steps": [
+        {
+          "click": "[aria-label=\"Close menu\"]"
+        },
+        {
+          "click": "[data-testid=\"data-testid TimePicker Open Button\"]"
+        },
+        {
+          "wait": 600
+        },
+        {
+          "fill": [
+            "[data-testid=\"data-testid Time Range from field\"]",
+            "${fromText}"
+          ]
+        },
+        {
+          "fill": [
+            "[data-testid=\"data-testid Time Range to field\"]",
+            "${toText}"
+          ]
+        },
+        {
+          "wait": 400
+        }
+      ],
+      "boxes": [
+        {
+          "selector": "[data-testid=\"data-testid TimePicker Open Button\"]",
+          "step": 1,
+          "pad": 3
+        },
+        {
+          "selector": "[data-testid=\"data-testid Time Range from field\"]",
+          "step": 2,
+          "pad": 3,
+          "label": "시작 시각",
+          "labelPos": "right"
+        },
+        {
+          "selector": "[data-testid=\"data-testid Time Range to field\"]",
+          "step": 3,
+          "pad": 3,
+          "label": "끝 시각",
+          "labelPos": "right"
+        },
+        {
+          "selector": "button:has-text(\"Apply time range\")",
+          "step": 4,
+          "pad": 3
+        }
+      ]
+    },
+    {
+      "name": "${D}-guide-prom-datasource",
+      "url": "/explore?orgId=1&theme=light",
+      "height": 460,
+      "steps": [
+        {
+          "click": "[data-testid=\"data-testid Select a data source\"]"
+        },
+        {
+          "wait": 1000
+        }
+      ],
+      "boxes": [
+        {
+          "selector": "a[data-testid=\"data-testid Nav menu item\"][href=\"/explore\"]",
+          "step": 1,
+          "pad": 2
+        },
+        {
+          "selector": "[data-testid=\"data-testid Select a data source\"]",
+          "step": 2,
+          "pad": 3
+        },
+        {
+          "selector": "[data-testid=\"data-testid data source card Prometheus\"]",
+          "step": 3,
+          "pad": 2
+        }
+      ]
+    },
+    {
+      "name": "${D}-guide-prom-metrics-browser",
+      "explore": {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "expr": "",
+        "editorMode": "code"
+      },
+      "height": 740,
+      "steps": [
+        {
+          "click": "[aria-label=\"Close menu\"]"
+        },
+        {
+          "click": "[data-testid=\"data-testid open metrics browser\"]"
+        },
+        {
+          "wait": 1200
+        },
+        {
+          "fill": [
+            "[data-testid=\"data-testid select a metric\"]",
+            "hikaricp_connections_p"
+          ]
+        },
+        {
+          "wait": 800
+        },
+        {
+          "click": "button:has-text(\"hikaricp_connections_pending\")"
+        },
+        {
+          "wait": 1500
+        },
+        {
+          "click": "button >> text=\"pool\""
+        },
+        {
+          "wait": 1000
+        },
+        {
+          "click": "button >> text=\"job\""
+        },
+        {
+          "wait": 1200
+        },
+        {
+          "click": "button >> text=\"whik-main\""
+        },
+        {
+          "wait": 800
+        },
+        {
+          "click": "button >> text=\"${app}\""
+        },
+        {
+          "wait": 1000
+        }
+      ],
+      "boxes": [
+        {
+          "selector": "label:has-text(\"Code\")",
+          "step": 1,
+          "pad": 3
+        },
+        {
+          "selector": "[data-testid=\"data-testid open metrics browser\"]",
+          "step": 2,
+          "pad": 3
+        },
+        {
+          "selector": "button:has-text(\"hikaricp_connections_pending\")",
+          "step": 3,
+          "pad": 3,
+          "label": "지표 (검색창에 이름 일부를 치면 걸러진다)",
+          "labelPos": "below"
+        },
+        {
+          "selector": "xpath=//button[normalize-space()=\"job\" or normalize-space()=\"pool\"]",
+          "union": true,
+          "step": 4,
+          "pad": 3,
+          "label": "라벨",
+          "labelPos": "below"
+        },
+        {
+          "selector": "xpath=//button[normalize-space()=\"whik-main\" or normalize-space()=\"${app}\"]",
+          "union": true,
+          "step": 5,
+          "pad": 3,
+          "label": "라벨 값",
+          "labelPos": "right"
+        },
+        {
+          "selector": "[data-testid=\"data-testid use query\"]",
+          "step": 6,
+          "pad": 3
+        }
+      ]
+    },
+    {
+      "name": "${D}-guide-prom-builder",
+      "explore": {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "expr": "hikaricp_connections_pending{job=\"${app}\", pool=\"whik-main\"}",
+        "editorMode": "builder",
+        "range": true,
+        "interval": "1s"
+      },
+      "height": 400,
+      "steps": [
+        {
+          "click": "[aria-label=\"Close menu\"]"
+        },
+        {
+          "wait": 1000
+        }
+      ],
+      "boxes": [
+        {
+          "selector": "label:has-text(\"Builder\")",
+          "step": 1,
+          "pad": 3
+        },
+        {
+          "selector": "label:text-is(\"Metric\") >> xpath=..",
+          "step": 2,
+          "pad": 3
+        },
+        {
+          "selector": "label:has-text(\"Label filters\") >> xpath=..",
+          "step": 3,
+          "pad": 3
+        },
+        {
+          "selector": "[data-testid=\"data-testid RefreshPicker run button\"]",
+          "step": 4,
+          "pad": 3
+        }
+      ]
+    },
+    {
+      "name": "${D}-guide-prom-step-auto",
+      "explore": {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "expr": "hikaricp_connections_pending{job=\"${app}\", pool=\"whik-main\"}",
+        "editorMode": "code",
+        "range": true
+      },
+      "height": 760,
+      "steps": [
+        {
+          "click": "[aria-label=\"Close menu\"]"
+        },
+        {
+          "wait": 2000
+        }
+      ],
+      "boxes": [
+        {
+          "selector": "text=/^Step: auto$/",
+          "pad": 3,
+          "label": "Step: auto (이 데이터 소스는 60초)",
+          "labelPos": "right"
+        },
+        {
+          "selector": ".u-over",
+          "pad": 2,
+          "label": "3분 구간에 점이 3개뿐이다"
+        }
+      ]
+    },
+    {
+      "name": "${D}-guide-prom-min-step",
+      "explore": {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "expr": "hikaricp_connections_pending{job=\"${app}\", pool=\"whik-main\"}",
+        "editorMode": "code",
+        "range": true,
+        "interval": "1s"
+      },
+      "height": 820,
+      "steps": [
+        {
+          "click": "[aria-label=\"Close menu\"]"
+        },
+        {
+          "click": "text=Options"
+        },
+        {
+          "wait": 2500
+        },
+        {
+          "hover": ".u-over",
+          "at": [
+            0.4,
+            0.12
+          ]
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "boxes": [
+        {
+          "selector": "[data-testid=\"data-testid prometheus-step\"]",
+          "step": 1,
+          "pad": 3,
+          "label": "Options를 펼쳐 Min step에 1s",
+          "labelPos": "below"
+        },
+        {
+          "selector": "[data-testid=\"data-testid RefreshPicker run button\"]",
+          "step": 2,
+          "pad": 3
+        },
+        {
+          "selector": "[data-testid=\"data-testid viz-tooltip-wrapper\"]",
+          "step": 3,
+          "pad": 3,
+          "label": "마우스를 올린 시각의 값",
+          "labelPos": "right"
+        },
+        {
+          "selector": "button[class*=\"LegendLabel\"]",
+          "union": true,
+          "step": 4,
+          "pad": 3,
+          "label": "범례: 시계열 하나 = 라벨 조합 하나",
+          "labelPos": "right"
+        }
+      ]
+    },
+    {
+      "name": "${D}-guide-prom-legend",
+      "explore": {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "expr": "sum by (state) (jvm_threads_states{job=\"${app}\"})",
+        "editorMode": "code",
+        "range": true,
+        "interval": "1s",
+        "legendFormat": "{{state}}"
+      },
+      "height": 760,
+      "steps": [
+        {
+          "click": "[aria-label=\"Close menu\"]"
+        },
+        {
+          "wait": 2000
+        }
+      ],
+      "boxes": [
+        {
+          "selector": ".monaco-editor",
+          "step": 1,
+          "pad": 3,
+          "label": "sum by (state): state 라벨 값마다 더한다"
+        },
+        {
+          "selector": "button[class*=\"LegendLabel\"]",
+          "union": true,
+          "step": 2,
+          "pad": 3,
+          "label": "범례 이름을 누르면 그 시계열만 남는다",
+          "labelPos": "right"
+        }
+      ]
+    },
+    {
+      "name": "${D}-guide-dash-list",
+      "url": "/dashboards?theme=light",
+      "height": 560,
+      "steps": [
+        {
+          "click": "[aria-label=\"Expand folder whik\"]"
+        },
+        {
+          "wait": 1000
+        }
+      ],
+      "boxes": [
+        {
+          "selector": "a[data-testid=\"data-testid Nav menu item\"][href=\"/dashboards\"]",
+          "step": 1,
+          "pad": 2
+        },
+        {
+          "selector": "[aria-label=\"Collapse folder whik\"]",
+          "step": 2,
+          "pad": 3,
+          "label": "폴더 펼치기",
+          "labelPos": "right"
+        },
+        {
+          "selector": "a:has-text(\"EXP-02\")",
+          "step": 3,
+          "pad": 3
+        }
+      ]
+    },
+    {
+      "name": "${D}-guide-dash-overview",
+      "url": "/d/exp02-pool?orgId=1&from=${F}&to=${T}&theme=light",
+      "height": 760,
+      "steps": [
+        {
+          "click": "[aria-label=\"Close menu\"]"
+        },
+        {
+          "wait": 3000
+        }
+      ],
+      "boxes": [
+        {
+          "selector": "xpath=//label[starts-with(@data-testid,\"data-testid Dashboard template variables submenu Label\")]/..",
+          "union": true,
+          "step": 1,
+          "pad": 3,
+          "label": "변수: 바꾸면 모든 패널이 따라 바뀐다",
+          "labelPos": "right"
+        },
+        {
+          "selector": "[data-testid=\"data-testid TimePicker Open Button\"]",
+          "step": 2,
+          "pad": 3,
+          "label": "시간 범위",
+          "labelPos": "below"
+        },
+        {
+          "time": [
+            "${R}",
+            "${R + 55000}"
+          ],
+          "label": "반납 20건 ~ 약 55초"
+        },
+        {
+          "selector": "text=Last * >> nth=0",
+          "step": 3,
+          "pad": 3,
+          "label": "범례 표: 구간 최대값(Max)·마지막 값(Last)",
+          "labelPos": "right"
+        }
+      ]
+    },
+    {
+      "name": "${D}-guide-dash-panel-menu",
+      "url": "/d/exp02-pool?orgId=1&from=${F}&to=${T}&theme=light",
+      "height": 460,
+      "steps": [
+        {
+          "click": "[aria-label=\"Close menu\"]"
+        },
+        {
+          "wait": 2500
+        },
+        {
+          "hover": "[data-testid=\"data-testid Panel header Hikari 커넥션 (active / idle / pending / max)\"]"
+        },
+        {
+          "wait": 400
+        },
+        {
+          "click": "[data-testid=\"data-testid Panel menu Hikari 커넥션 (active / idle / pending / max)\"]"
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "boxes": [
+        {
+          "selector": "[data-testid=\"data-testid Panel menu Hikari 커넥션 (active / idle / pending / max)\"]",
+          "step": 1,
+          "pad": 3
+        },
+        {
+          "selector": "[data-testid=\"data-testid Panel menu item Edit\"]",
+          "step": 2,
+          "pad": 2,
+          "label": "쿼리·범례 설정 보기",
+          "labelPos": "right"
+        },
+        {
+          "selector": "[data-testid=\"data-testid Panel menu item Explore\"]",
+          "step": 3,
+          "pad": 2,
+          "label": "같은 쿼리로 Explore 열기",
+          "labelPos": "right"
+        }
+      ]
+    },
+    {
+      "name": "${D}-guide-dash-panel-edit",
+      "url": "/d/exp02-pool?orgId=1&from=${F}&to=${T}&theme=light&editPanel=1",
+      "height": 820,
+      "steps": [
+        {
+          "click": "[aria-label=\"Close menu\"]"
+        },
+        {
+          "wait": 2500
+        }
+      ],
+      "boxes": [
+        {
+          "selector": "[data-testid=\"data-testid Query field\"] >> nth=0",
+          "step": 1,
+          "pad": 3,
+          "label": "PromQL ($job은 위 변수 값으로 바뀐다)"
+        },
+        {
+          "selector": "[data-testid=\"data-testid Query editor row prometheus A\"] >> text=/Legend: active/ >> xpath=..",
+          "step": 2,
+          "pad": 3,
+          "label": "Options: 범례 이름(Legend)·Min step(Step)",
+          "labelPos": "right"
+        },
+        {
+          "selector": "[data-testid=\"data-testid Back to dashboard button\"]",
+          "step": 3,
+          "pad": 3
+        }
+      ]
+    },
+    {
+      "name": "${D}-guide-tempo-search",
+      "explore": {
+        "datasource": {
+          "type": "tempo",
+          "uid": "tempo"
+        },
+        "queryType": "traceqlSearch",
+        "limit": 20,
+        "tableType": "traces",
+        "filters": [
+          {
+            "id": "service-name",
+            "tag": "service.name",
+            "operator": "=",
+            "scope": "resource",
+            "value": [
+              "${app}"
+            ],
+            "valueType": "string"
+          },
+          {
+            "id": "span-name",
+            "tag": "name",
+            "operator": "=",
+            "scope": "span",
+            "value": [],
+            "valueType": "string"
+          },
+          {
+            "id": "status",
+            "tag": "status",
+            "operator": "=",
+            "scope": "intrinsic",
+            "valueType": "keyword"
+          },
+          {
+            "id": "duration-type",
+            "value": "trace"
+          },
+          {
+            "id": "min-duration",
+            "tag": "duration",
+            "operator": ">",
+            "value": "20s",
+            "valueType": "duration"
+          }
+        ]
+      },
+      "height": 900,
+      "steps": [
+        {
+          "click": "[aria-label=\"Close menu\"]"
+        },
+        {
+          "wait": 2500
+        }
+      ],
+      "boxes": [
+        {
+          "selector": "label:has-text(\"Search\") >> nth=0",
+          "step": 1,
+          "pad": 3
+        },
+        {
+          "x": 217,
+          "y": 193,
+          "w": 476,
+          "h": 32,
+          "step": 2,
+          "label": "서비스 이름",
+          "labelPos": "right"
+        },
+        {
+          "x": 217,
+          "y": 301,
+          "w": 725,
+          "h": 32,
+          "step": 3,
+          "label": "느린 것만 (trace > 20s)",
+          "labelPos": "right"
+        },
+        {
+          "selector": "[data-testid=\"data-testid RefreshPicker run button\"]",
+          "step": 4,
+          "pad": 3
+        },
+        {
+          "selector": "text=/^\\{resource\\.service\\.name/",
+          "pad": 3,
+          "label": "같은 조건의 TraceQL",
+          "labelPos": "right"
+        },
+        {
+          "x": 228,
+          "y": 597,
+          "w": 270,
+          "h": 30,
+          "step": 5,
+          "label": "Trace ID를 누르면 트레이스가 열린다",
+          "labelPos": "right"
+        }
+      ]
+    },
+    {
+      "name": "${D}-guide-tempo-traceql",
+      "explore": {
+        "datasource": {
+          "type": "tempo",
+          "uid": "tempo"
+        },
+        "queryType": "traceql",
+        "limit": 20,
+        "tableType": "traces",
+        "query": "{resource.service.name=\"${app}\" && name=~\"http post /experiments.*\" && duration > 40s}"
+      },
+      "height": 640,
+      "steps": [
+        {
+          "click": "[aria-label=\"Close menu\"]"
+        },
+        {
+          "wait": 2500
+        }
+      ],
+      "boxes": [
+        {
+          "selector": "label:has-text(\"TraceQL\") >> nth=0",
+          "step": 1,
+          "pad": 3
+        },
+        {
+          "selector": ".monaco-editor",
+          "step": 2,
+          "pad": 3
+        },
+        {
+          "selector": "[data-testid=\"data-testid RefreshPicker run button\"]",
+          "step": 3,
+          "pad": 3
+        }
+      ]
+    },
+    {
+      "name": "${D}-guide-tempo-trace",
+      "trace": "${ret}",
+      "width": 1700,
+      "height": 2100,
+      "waitFor": "text=connection",
+      "clip": "[data-testid=\"data-testid Panel header Trace\"]",
+      "steps": [
+        {
+          "click": "[aria-label=\"Close menu\"]"
+        },
+        {
+          "wait": 1000
+        },
+        {
+          "click": "button[title$=\"::query\"] >> nth=11"
+        },
+        {
+          "wait": 1500
+        }
+      ],
+      "boxes": [
+        {
+          "selector": "button[title$=\"::http post /experiments/rentals/{rentalId}/return\"]",
+          "pad": 2,
+          "label": "HTTP 서버 스팬 (요청 전체)",
+          "labelPos": "right"
+        },
+        {
+          "selector": "button[title$=\"::connection\"]",
+          "step": 1,
+          "pad": 2,
+          "label": "connection: 커넥션 획득 ~ 반납",
+          "labelPos": "right"
+        },
+        {
+          "span": "connection",
+          "nth": 0,
+          "t": [
+            25.5,
+            25.9
+          ],
+          "total": 50.785,
+          "label": "acquired 이벤트: 실제로 커넥션을 얻은 시각",
+          "labelPos": "right"
+        },
+        {
+          "selector": "button[title$=\"::query\"] >> nth=11",
+          "step": 2,
+          "pad": 2,
+          "label": "SQL 스팬을 누르면 아래에 속성이 펼쳐진다",
+          "labelPos": "right"
+        },
+        {
+          "selector": "text=/^insert into pg_transactions/",
+          "step": 3,
+          "pad": 4,
+          "label": "jdbc.query[0]: 값 대신 ?",
+          "labelPos": "right"
+        },
+        {
+          "selector": "button[title$=\"::HTTP POST\"]",
+          "step": 4,
+          "pad": 2,
+          "label": "Feign 스팬: PG 호출 (connection 안에 있다)",
+          "labelPos": "right"
+        },
+        {
+          "selector": "[data-testid=\"data-testid Panel header Trace\"] button:has-text(\"Related logs\") >> nth=0",
+          "step": 5,
+          "pad": 3,
+          "label": "이 트레이스의 로그",
+          "labelPos": "below"
+        }
+      ]
+    },
+    {
+      "name": "${D}-guide-loki-label-browser",
+      "explore": {
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "expr": "",
+        "editorMode": "code",
+        "queryType": "range"
+      },
+      "height": 1000,
+      "steps": [
+        {
+          "click": "[aria-label=\"Close menu\"]"
+        },
+        {
+          "click": "button:has-text(\"Label browser\")"
+        },
+        {
+          "wait": 2500
+        },
+        {
+          "click": "[role=dialog] [role=option][title=\"${app}\"]"
+        },
+        {
+          "wait": 1200
+        }
+      ],
+      "boxes": [
+        {
+          "selector": "[role=dialog] [role=option][title^=\"service_name\"] >> nth=0",
+          "step": 1,
+          "pad": 3,
+          "label": "라벨 (이 환경에서는 service_name 하나)",
+          "labelPos": "right"
+        },
+        {
+          "selector": "[role=dialog] [role=option][title=\"${app}\"]",
+          "step": 2,
+          "pad": 3,
+          "label": "값",
+          "labelPos": "right"
+        },
+        {
+          "selector": "[role=dialog] button:has-text(\"Show logs\") >> nth=0",
+          "step": 3,
+          "pad": 3
+        }
+      ]
+    },
+    {
+      "name": "${D}-guide-loki-query",
+      "logs": {
+        "expr": "{service_name=\"${app}\"} |= \"Connection is not available\""
+      },
+      "width": 1700,
+      "height": 1200,
+      "waitFor": "text=Connection is not available",
+      "steps": [
+        {
+          "click": "[aria-label=\"Close menu\"]"
+        },
+        {
+          "wait": 6000
+        },
+        {
+          "click": "[data-testid=\"data-testid Log line menu button\"]"
+        },
+        {
+          "wait": 500
+        },
+        {
+          "click": "[role=menuitem]:has-text(\"Show log details\")"
+        },
+        {
+          "wait": 2000
+        }
+      ],
+      "boxes": [
+        {
+          "selector": ".monaco-editor",
+          "step": 1,
+          "pad": 3,
+          "label": "라벨 선택자 {…} + 줄 필터 |= \"문자열\"",
+          "labelPos": "below"
+        },
+        {
+          "selector": "text=/request timed out after 30000ms/ >> nth=0",
+          "step": 2,
+          "pad": 3,
+          "label": "로그 줄 (메뉴 ⋮ → Show log details)",
+          "labelPos": "below"
+        },
+        {
+          "selector": "button:has-text(\"Trace: \")",
+          "step": 3,
+          "pad": 3,
+          "label": "trace_id 링크",
+          "labelPos": "below"
+        }
+      ]
+    },
+    {
+      "name": "${D}-guide-loki-split",
+      "logs": {
+        "expr": "{service_name=\"${app}\"} |= \"Connection is not available\""
+      },
+      "width": 1900,
+      "height": 820,
+      "waitFor": "text=Connection is not available",
+      "steps": [
+        {
+          "click": "[aria-label=\"Close menu\"]"
+        },
+        {
+          "wait": 2500
+        },
+        {
+          "click": "[data-testid=\"data-testid Log line menu button\"]"
+        },
+        {
+          "wait": 500
+        },
+        {
+          "click": "[role=menuitem]:has-text(\"Show log details\")"
+        },
+        {
+          "wait": 1500
+        },
+        {
+          "click": "a:has-text(\"Trace: \")"
+        },
+        {
+          "wait": 4000
+        }
+      ],
+      "boxes": [
+        {
+          "selector": "text=/request timed out after 30000ms/ >> nth=0",
+          "step": 1,
+          "pad": 3,
+          "label": "누른 로그",
+          "labelPos": "below"
+        },
+        {
+          "selector": "button[title$=\"::connection\"]",
+          "pad": 2,
+          "step": 2,
+          "label": "같은 요청의 트레이스: 커넥션 대기 30s 후 오류",
+          "labelPos": "below"
+        }
+      ]
+    },
+    {
+      "name": "${D}-guide-pyro-type",
+      "explore": {
+        "datasource": {
+          "type": "grafana-pyroscope-datasource",
+          "uid": "pyroscope"
+        },
+        "queryType": "both",
+        "profileTypeId": "",
+        "labelSelector": "{}",
+        "groupBy": []
+      },
+      "height": 440,
+      "steps": [
+        {
+          "click": "[aria-label=\"Close menu\"]"
+        },
+        {
+          "wait": 1000
+        },
+        {
+          "click": "[data-testid=\"data-testid Query editor row\"] input >> nth=0"
+        },
+        {
+          "wait": 800
+        },
+        {
+          "click": "li:has-text(\"wall\")"
+        },
+        {
+          "wait": 800
+        }
+      ],
+      "boxes": [
+        {
+          "selector": "[data-testid=\"data-testid Query editor row\"] input >> nth=0",
+          "step": 1,
+          "pad": 3
+        },
+        {
+          "selector": "li:has-text(\"wall\") >> nth=0",
+          "step": 2,
+          "pad": 2,
+          "label": "wall: 대기 시간까지",
+          "labelPos": "right"
+        },
+        {
+          "selector": "li:has-text(\"process_cpu\") >> nth=0",
+          "pad": 2,
+          "label": "process_cpu: CPU 사용 시간만",
+          "labelPos": "right"
+        }
+      ]
+    },
+    {
+      "name": "${D}-guide-pyro-flame",
+      "profile": {
+        "type": "wall:wall:nanoseconds:wall:nanoseconds",
+        "selector": "{service_name=\"${app}\", run=\"${meta.runId}\"}"
+      },
+      "from": "${R}",
+      "to": "${R + 60000}",
+      "width": 1800,
+      "height": 1100,
+      "steps": [
+        {
+          "click": "[aria-label=\"Close menu\"]"
+        },
+        {
+          "wait": 2500
+        },
+        {
+          "fill": [
+            "input[placeholder^=\"Search\"] >> nth=-1",
+            "ConcurrentBag.borrow"
+          ]
+        },
+        {
+          "wait": 1500
+        }
+      ],
+      "boxes": [
+        {
+          "selector": "[data-testid=\"data-testid Query editor row\"] input >> nth=0",
+          "step": 1,
+          "pad": 3,
+          "label": "프로파일 종류",
+          "labelPos": "below"
+        },
+        {
+          "selector": ".monaco-editor",
+          "step": 2,
+          "pad": 3,
+          "label": "라벨 선택자 (service_name, run)",
+          "labelPos": "below"
+        },
+        {
+          "selector": "input[placeholder^=\"Search\"] >> nth=-1",
+          "step": 3,
+          "pad": 3,
+          "label": "함수 이름 검색",
+          "labelPos": "right"
+        },
+        {
+          "selector": "[data-testid=\"topTable\"] [role=row] >> nth=1",
+          "step": 4,
+          "pad": 2,
+          "label": "Self·Total: 이 함수에서 보낸 시간",
+          "labelPos": "below"
+        },
+        {
+          "selector": "[data-testid=\"flameGraph\"]",
+          "step": 5,
+          "pad": 2,
+          "label": "플레임 그래프: 폭 = 시간, 아래로 = 호출 깊이"
+        }
+      ]
+    },
+    {
+      "name": "${D}-guide-pyro-diff",
+      "url": "/a/grafana-pyroscope-app/explore?theme=light&explorationType=diff-flame-graph&var-dataSource=pyroscope&var-serviceName=${app}&var-profileMetricId=wall:wall:nanoseconds:wall:nanoseconds&from=${iso(dStartMs - 10000)}&to=${iso(dEndMs + 10000)}&diffFrom=${iso(dReturnAtMs)}&diffTo=${iso(dReturnAtMs + 60000)}&comparisonFrom=${iso(F)}&comparisonTo=${iso(T)}&diffFrom-2=${iso(R)}&diffTo-2=${iso(R + 60000)}",
+      "waitUntil": "load",
+      "width": 1700,
+      "height": 1000,
+      "steps": [
+        {
+          "click": "[aria-label=\"Close menu\"]"
+        },
+        {
+          "wait": 8000
+        },
+        {
+          "fill": [
+            "input[placeholder=\"Search...\"] >> nth=0",
+            "ConcurrentBag.borrow"
+          ]
+        },
+        {
+          "wait": 1500
+        }
+      ],
+      "boxes": [
+        {
+          "selector": "[data-testid=\"data-testid Tab Diff flame graph\"], button[aria-label=\"Diff flame graph\"]",
+          "step": 1,
+          "pad": 2
+        },
+        {
+          "selector": "[data-testid=\"data-testid TimePicker Open Button\"] >> nth=0",
+          "step": 2,
+          "pad": 3,
+          "label": "Baseline: 정상 코드(D) 구간",
+          "labelPos": "below"
+        },
+        {
+          "selector": "[data-testid=\"data-testid TimePicker Open Button\"] >> nth=1",
+          "step": 3,
+          "pad": 3,
+          "label": "Comparison: 풀 고갈(A) 구간",
+          "labelPos": "below"
+        },
+        {
+          "selector": "input[placeholder=\"Search...\"] >> nth=0",
+          "step": 4,
+          "pad": 3,
+          "label": "함수 검색",
+          "labelPos": "right"
+        },
+        {
+          "selector": "text=/removed\\)/",
+          "pad": 3,
+          "label": "초록 = 줄어듦, 빨강 = 늘어남",
+          "labelPos": "below"
+        }
+      ]
+    }
+  ]
+}

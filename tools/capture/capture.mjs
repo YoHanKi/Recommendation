@@ -23,7 +23,8 @@
 //         { "x": 0.1, "y": 0.2, "w": 0.3, "h": 0.4, "label": "비율 좌표" },                       // 캡처 영역 기준 비율(0~1) 또는 px
 //         { "selector": "text=pending", "pad": 4, "label": "범례", "labelPos": "right" },          // 요소 둘레 (설명을 상자 오른쪽에)
 //         { "selector": "[role=row]:has-text(\"HTTP POST\")", "union": true, "label": "..." },     // 맞는 요소 전부를 감싸는 상자 하나
-//         { "span": "connection", "nth": 0, "t": [0, 25.4], "total": 50.8, "label": "대기" }       // Tempo 트레이스 보기: 스팬 행의 시간 구간(초, 트레이스 시작 기준)
+//         { "span": "connection", "nth": 0, "t": [0, 25.4], "total": 50.8, "label": "대기" },      // Tempo 트레이스 보기: 스팬 행의 시간 구간(초, 트레이스 시작 기준)
+//         { "selector": "text=Explore", "step": 1, "label": "여기를 누른다", "labelPos": "below" }  // 사용 안내용: 상자 모서리에 클릭 순서 번호. labelPos는 위(기본)·right·below
 //       ]
 //     },
 //     { "name": "...", "trace": "<traceId>", "from": ..., "to": ..., "height": 900 },             // Tempo 트레이스 보기
@@ -31,9 +32,10 @@
 //                                   "selector": "{service_name=\"whik-api-exp\"}" }, "from": ..., "to": ... }, // Pyroscope 플레임 그래프
 //     { "name": "...", "logs": { "expr": "{service_name=\"whik-api\"} |= \"error\"" } },             // Loki 로그 (Explore)
 //     { "name": "...", "metrics": { "expr": "hikaricp_connections_pending" } },                      // Prometheus 질의 (Explore)
+//     { "name": "...", "explore": { "datasource": { "type": "tempo", "uid": "tempo" }, "queryType": "traceqlSearch" } }, // Explore 질의 객체를 그대로 (편집기 모드 등을 정할 때)
 //     { "name": "...", "url": "/explore?...", "waitFor": "css 선택자", "clip": "css 선택자" }, // 그 밖의 화면
 //     { "name": "...", "url": "http://localhost:4000/#/jvm/heap-histogram" },                        // Grafana 밖 화면 (http·https·file로 시작하면 그대로)
-//     { "name": "...", ..., "steps": [{ "click": "선택자" }, { "fill": ["선택자", "글자"] }, { "press": "Enter" }, { "wait": 1000 }] } // 찍기 전 조작
+//     { "name": "...", ..., "steps": [{ "click": "선택자" }, { "fill": ["선택자", "글자"] }, { "press": "Enter" }, { "hover": "선택자", "at": [0.3, 0.5] }, { "wait": 1000 }] } // 찍기 전 조작
 //   ]
 // }
 //
@@ -99,6 +101,9 @@ function shotUrl(shot, theme) {
   }
   if (shot.metrics) {
     return explorePane({ refId: 'A', datasource: { type: 'prometheus', uid: 'prometheus' }, expr: shot.metrics.expr, range: true, interval: shot.metrics.interval }, from, to) + `&theme=${theme}`;
+  }
+  if (shot.explore) {
+    return explorePane({ refId: 'A', ...shot.explore }, from, to) + `&theme=${theme}`;
   }
   if (shot.profile) {
     const q = {
@@ -170,21 +175,38 @@ async function drawBoxes(page, rects) {
     const layer = document.createElement('div');
     layer.id = 'whik-capture-overlay';
     Object.assign(layer.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: '2147483647' });
-    for (const { x, y, w, h, label, color, labelPos } of items) {
+    for (const { x, y, w, h, label, color, labelPos, step } of items) {
       const box = document.createElement('div');
       Object.assign(box.style, {
         position: 'fixed', left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px`,
         border: `3px solid ${color}`, borderRadius: '4px', boxSizing: 'border-box',
       });
       layer.appendChild(box);
+      // 클릭 순서 번호: 상자 왼쪽 위 모서리에 원 (설명은 번호 오른쪽에 붙인다)
+      const badge = step != null ? 22 : 0;
+      if (step != null) {
+        const dot = document.createElement('div');
+        dot.textContent = String(step);
+        Object.assign(dot.style, {
+          position: 'fixed', left: `${Math.max(2, x - badge / 2)}px`, top: `${Math.max(2, y - badge / 2)}px`, width: `${badge}px`, height: `${badge}px`,
+          background: color, color: '#fff', font: `bold 14px/${badge}px sans-serif`, textAlign: 'center', borderRadius: '50%',
+          boxShadow: '0 0 0 2px #fff',
+        });
+        layer.appendChild(dot);
+      }
       if (label) {
         const tag = document.createElement('div');
         tag.textContent = label;
+        // labelPos: 위(기본) | right | below
         const right = labelPos === 'right';
+        const below = labelPos === 'below';
         Object.assign(tag.style, {
-          position: 'fixed', left: `${right ? x + w + 6 : x}px`, top: `${right ? y + h / 2 - 10 : Math.max(0, y - 22)}px`, background: color, color: '#fff',
+          position: 'fixed',
+          top: `${right ? y + h / 2 - 10 : below ? y + h + 4 : Math.max(0, y - 22)}px`,
+          background: color, color: '#fff',
           font: 'bold 13px/18px sans-serif', padding: '1px 6px', borderRadius: '3px', whiteSpace: 'nowrap',
         });
+        tag.style.left = `${right ? x + w + 6 : x + (badge ? badge / 2 + 4 : 0)}px`;
         layer.appendChild(tag);
       }
     }
@@ -212,14 +234,18 @@ for (const raw of config.shots) {
 
   const page = await browser.newPage({ viewport: { width: shot.width, height: shot.height }, deviceScaleFactor: shot.scale ?? 1 });
   try {
-    await page.goto(url, { waitUntil: 'networkidle', timeout: 60000 });
+    await page.goto(url, { waitUntil: shot.waitUntil || 'networkidle', timeout: 60000 }); // 스트리밍하는 앱(Drilldown)은 "load"
     if (shot.panel) await page.locator('.u-over, [data-testid="data-testid Panel status error"], .panel-empty').first().waitFor({ timeout: 30000 }).catch(() => {});
     if (shot.waitFor) await page.locator(shot.waitFor).first().waitFor({ timeout: 30000 });
     for (const step of shot.steps || []) {
       if (step.click) await page.locator(step.click).first().click();
       if (step.fill) await page.locator(step.fill[0]).first().fill(step.fill[1]);
       if (step.press) await page.keyboard.press(step.press);
-      if (step.hover) await page.locator(step.hover).first().hover();
+      if (step.hover && step.at) {
+        // 요소 안의 비율 위치(0~1)에 마우스를 올린다 (예: 그래프의 특정 시각에 툴팁 띄우기)
+        const r = await page.locator(step.hover).first().boundingBox();
+        await page.mouse.move(r.x + r.width * step.at[0], r.y + r.height * step.at[1]);
+      } else if (step.hover) await page.locator(step.hover).first().hover();
       if (step.wait) await page.waitForTimeout(step.wait);
     }
     await page.waitForTimeout(shot.settleMs ?? 1500);
@@ -230,7 +256,7 @@ for (const raw of config.shots) {
     const rects = [];
     for (const box of shot.boxes || []) {
       const withRange = { ...box, rangeFrom: Number(shot.from), rangeTo: Number(shot.to) };
-      for (const r of await boxRects(page, withRange, area)) rects.push({ ...r, label: r.noLabel ? null : box.label, color: box.color || '#e5282b', labelPos: box.labelPos });
+      for (const r of await boxRects(page, withRange, area)) rects.push({ ...r, label: r.noLabel ? null : box.label, color: box.color || '#e5282b', labelPos: box.labelPos, step: r.noLabel ? null : box.step });
     }
     if (rects.length) await drawBoxes(page, rects);
     await page.screenshot({ path: file, clip: { x: area.x, y: area.y, width: area.width, height: area.height } });
