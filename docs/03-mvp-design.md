@@ -380,6 +380,7 @@ classDiagram
             +approve(request) PgResult
             +cancel(request) PgResult
             +inquire(request) PgResult
+            +inquireCancel(request) PgResult
         }
         class PaymentGatewayResolver {
             <<port>>
@@ -441,15 +442,27 @@ stateDiagram-v2
 
 | 상황 | 처리 | 이유 |
 |---|---|---|
-| 승인됐는데 결과 반영(트랜잭션 3)이 실패 | 정방향: `IN_PROGRESS`로 남기고, 대사 배치가 원래 요청 키로 조회해 `APPROVED`로 확정 | 승인 자체는 정상이다. 취소하면 이용자에게 다시 청구해야 한다 |
+| 승인됐는데 결과 반영(트랜잭션 3)이 실패 | 정방향: 망취소하지 않고 로그만 남긴다. 결제는 `IN_PROGRESS`, 요청 기록은 `REQUESTED`로 남고, 대사 배치가 2분 뒤 원래 요청 키로 조회해 `APPROVED`로 확정 (`PaymentService.recordApproval`, `PaymentReconcileService.reconcileUnknown`) | 승인 자체는 정상이다. 취소하면 이용자에게 다시 청구해야 한다 |
 | 승인 직후 서버가 죽음 | 위와 같음 | 실패 처리 코드가 실행되지 않으므로 대사 배치만 발견할 수 있다 |
-| 승인 금액이 요청 금액과 다름 (승인 응답, 대사 조회 모두) | 역방향: `FAILED`로 두고 망취소 | 승인 결과를 받아들일 수 없다 |
+| 승인 금액이 요청 금액과 다름 (승인 응답, 대사 조회 모두) | 역방향: `FAILED`로 두고 망취소. 두 경로 모두 결과 반영과 같은 트랜잭션에서 망취소 요청을 기록하고(`beginNetCancel`), 트랜잭션 밖에서 보낸다 (`NetCancelSender`) | 승인 결과를 받아들일 수 없다 |
 | 응답 위변조 (이지페이 `msgAuthValue` 불일치) | `UNKNOWN`으로 두고 대사 조회로 확정 | 응답을 믿을 수 없을 뿐 승인 여부는 모른다. 조회 결과로 위 두 경우 중 하나가 된다 |
-| 망취소가 실패 | 기록을 남기고 재시도 대상으로 둔다 | 보상 동작도 외부 호출이라 실패할 수 있다 |
+| 망취소가 실패 | 기록을 남기고 재시도 대상으로 둔다. **아직 미구현**: 지금은 `PgTransaction`(NET_CANCEL)에 결과를 남기고 로그로 수동 확인 | 보상 동작도 외부 호출이라 실패할 수 있다 |
+| 취소(환불) 결과를 모름 (응답 시간 초과, 보내는 중 서버 종료) | 예약한 잔액을 유지하고, 대사 배치가 취소를 **다시 보내지 않고** PG 조회로 확정한다 (아래 표, `PaymentReconcileService.reconcileUnknownCancels`) | 되돌렸는데 PG에서는 취소됐다면 다음 취소가 같은 돈을 또 환불한다. 다시 보냈는데 첫 요청이 처리됐다면 이중 환불 위험이 있다 |
 
+결과 모름 취소 대사 (`Payment.applyCancelInquiryResult`). 대상은 결과가 `UNKNOWN`인 취소와 기록 뒤 2분 넘게 `REQUESTED`인 취소다. "우리 잔액"은 이 취소의 예약이 이미 빠진 값이다.
+
+| PG 조회 결과 | 판단 |
+|---|---|
+| 이 취소를 요청 키로 찾았고 금액이 같다 (이지페이) | 반영됨 → 취소 성공 확정 (`PARTIAL_CANCELED`/`CANCELED`, 요청 기록 `SUCCEEDED`) |
+| PG 남은 금액 == 우리 잔액 (토스) | 반영됨 → 위와 같음 |
+| PG 남은 금액 == 우리 잔액 + 이 취소 금액 (토스) | 반영 안 됨 → 예약을 되돌린다 (요청 기록 `DECLINED`, 코드 `CANCEL_NOT_REFLECTED`) |
+| 그 밖의 금액, 결과 모르는 다른 취소가 함께 있음, 조회하는 사이 우리 잔액이 바뀜, 조회 실패 | 그대로 두고 다음 주기에 다시 조회. 요청 뒤 1일이 지나면 수동 확인 로그 |
+
+- PG마다 알 수 있는 것이 다르다. 토스는 결제 조회(`GET /v1/payments/{paymentKey}`)의 `balanceAmount`만 쓴다. `cancels[]`에는 우리 요청과 맞춰 볼 값이 없다 (`transactionKey`는 토스가 발급, `cancelRequestId`는 비동기 결제 전용이라 빌링 결제는 null). 이지페이는 거래 상태 조회에 취소 요청의 `shopTransactionId`를 넣어 그 취소 거래를 찾는다. 이지페이 문서에 "거래 없음" 응답 코드가 없어서, 찾지 못한 것을 "취소되지 않음"의 근거로 쓰지 않는다 (이지페이의 반영 안 된 취소는 수동 확인으로 간다)
+- 같은 멱등 키로 취소를 다시 보내 결과를 알아내지 않는다. 토스 문서는 "처리된 요청이면 첫 응답과 같은 응답"이라고만 하고, 첫 요청이 도착하지 않았다면 재전송이 실제 취소가 된다
+- 예약이 걸린 동안 다른 취소가 성공해 `CANCELED`가 된 결제에서 예약을 되돌리면 `PARTIAL_CANCELED`로 고친다
 - 실패한 단계의 기록(`IN_PROGRESS` 결제, `PgTransaction`)은 지우지 않는다. 조회·재시도·분쟁 대응의 근거다.
 - 결과 반영이 일시적 DB 장애가 아니라 코드 결함으로 실패하면 대사도 계속 실패한다. 대사 실패가 반복되는 결제는 알림 대상이다 (TBD).
-- 코드 반영 대기: 지금 `PaymentService`는 결과 반영 실패 시 바로 망취소하고(`emergencyCancel`), `PaymentReconcileService`는 조회 결과 금액 불일치를 `FAILED`로만 둔다. 망취소 실패는 로그만 남기고 재시도하지 않는다. 셋 다 위 표대로 바꿔야 한다.
 
 ## 4. 데이터 분류와 보관
 
@@ -656,7 +669,7 @@ com.whik
 │   ├── member      JoinService, LicenseService, PaymentMethodService (+ Command/Result)
 │   ├── device      DeviceService, LocationReportService (+ Command/Result)
 │   ├── rental      RentService, ReturnService (+ Result)
-│   └── payment     PaymentService, RentalPaymentHandler, PaymentReconciler (+ Result)
+│   └── payment     PaymentService, PaymentCancelService, PaymentReconcileService, NetCancelSender, RentalPaymentHandler, PaymentScheduler (+ Result)
 ├── domain
 │   ├── member      Member, MemberStatus, TermsAgreement, TermsType, 저장소
 │   ├── identity    IdentityVerification, DriverLicense, 값 객체(CI·이름·생년월일·휴대폰·면허번호), IdentityVerifier, LicenseVerifier, 저장소
