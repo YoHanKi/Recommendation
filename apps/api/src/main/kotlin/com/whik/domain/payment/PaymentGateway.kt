@@ -19,6 +19,9 @@ interface PaymentGateway {
 
     /** 응답을 받지 못한 승인 요청의 결과를 조회한다. */
     fun inquire(request: InquiryRequest): PgResult<Approval>
+
+    /** 응답을 받지 못한 취소 요청이 PG에 반영됐는지 조회한다. 취소를 다시 보내지 않는다. */
+    fun inquireCancel(request: CancelInquiryRequest): PgResult<CancelCheck>
 }
 
 /**
@@ -102,3 +105,23 @@ data class InquiryRequest(
     val idempotencyKey: String,
     val originalRequestedAt: Instant,
 )
+
+/**
+ * @property pgPaymentKey 취소한 결제의 PG 키 (토스는 이 키로 결제를 조회한다)
+ * @property idempotencyKey 결과를 모르는 취소 요청에 쓴 키 (이지페이는 이 키로 취소 거래를 조회한다)
+ * @property originalRequestedAt 그 취소 요청 시각 (이지페이는 요청 날짜가 필요하다)
+ */
+data class CancelInquiryRequest(
+    val pgPaymentKey: String,
+    val idempotencyKey: String,
+    val originalRequestedAt: Instant,
+)
+
+/** 취소 조회로 PG가 알려 준 것. PG마다 알 수 있는 것이 다르다. */
+sealed interface CancelCheck {
+    /** 결제의 남은 금액만 안다 (토스). 이 취소가 반영됐는지는 우리 잔액과 비교해 판단한다 */
+    data class Remaining(val balanceAmount: Long) : CancelCheck
+
+    /** 이 취소 요청을 요청 키로 찾았고 처리돼 있다 (이지페이) */
+    data class Applied(val canceledAmount: Long) : CancelCheck
+}

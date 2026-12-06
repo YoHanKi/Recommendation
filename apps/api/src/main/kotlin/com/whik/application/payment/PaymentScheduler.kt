@@ -25,4 +25,9 @@ class PaymentScheduler(
     fun reconcileUnknown() {
         reconcileService.reconcileUnknown()
     }
+
+    @Scheduled(fixedDelayString = "\${whik.payment.scheduling.reconcile-delay:60s}")
+    fun reconcileUnknownCancels() {
+        reconcileService.reconcileUnknownCancels()
+    }
 }

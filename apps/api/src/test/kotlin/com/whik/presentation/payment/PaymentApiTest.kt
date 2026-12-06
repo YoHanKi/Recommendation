@@ -266,6 +266,78 @@ class PaymentApiTest : ApiTestSupport() {
         assertThat(jdbc.queryForObject("select status from pg_transactions where type = 'NET_CANCEL'", String::class.java)).isEqualTo("SUCCEEDED")
     }
 
+    // ---------- 결과 모름 취소 대사 (토스: 결제 조회의 남은 금액과 비교) ----------
+
+    @Test
+    fun `결과 모름 부분 취소 - PG 남은 금액이 예약 뒤 잔액과 같으면 취소 성공으로 확정한다`() {
+        val paymentId = approvedThenUnknownPartialCancel()
+        stubPaymentLookup(balanceAmount = 1650)
+
+        assertThat(reconcileService.reconcileUnknownCancels()).isEqualTo(1)
+
+        assertPayment(paymentId, "PARTIAL_CANCELED", 1650)
+        assertThat(cancelTransactionStatus()).isEqualTo("SUCCEEDED")
+        wireMock.verify(1, postRequestedFor(anyCancelPath))
+        assertThat(reconcileService.reconcileUnknownCancels()).`as`("확정된 취소는 다시 조회하지 않는다").isZero()
+    }
+
+    @Test
+    fun `결과 모름 부분 취소 - PG 남은 금액이 취소 전 그대로면 예약을 되돌려 다시 취소할 수 있게 한다`() {
+        val paymentId = approvedThenUnknownPartialCancel()
+        stubPaymentLookup(balanceAmount = 2650)
+
+        assertThat(reconcileService.reconcileUnknownCancels()).isEqualTo(1)
+
+        assertPayment(paymentId, "APPROVED", 2650)
+        assertThat(cancelTransactionStatus()).isEqualTo("DECLINED")
+        wireMock.verify(1, postRequestedFor(anyCancelPath))
+    }
+
+    @Test
+    fun `결과 모름 부분 취소 - PG 남은 금액이 어느 쪽과도 맞지 않으면 그대로 두고 다음에 다시 조회한다`() {
+        val paymentId = approvedThenUnknownPartialCancel()
+        stubPaymentLookup(balanceAmount = 2000)
+
+        assertThat(reconcileService.reconcileUnknownCancels()).isEqualTo(1)
+
+        assertPayment(paymentId, "APPROVED", 1650)
+        assertThat(cancelTransactionStatus()).isEqualTo("UNKNOWN")
+        assertThat(reconcileService.reconcileUnknownCancels()).isEqualTo(1)
+        wireMock.verify(1, postRequestedFor(anyCancelPath))
+    }
+
+    @Test
+    fun `보내는 중 멈춘 취소(REQUESTED)는 2분이 지난 뒤 같은 방식으로 확정한다`() {
+        val paymentId = approvedThenUnknownPartialCancel()
+        // 취소 요청을 기록하고 PG 호출 중 서버가 죽은 상태를 흉내 낸다
+        jdbc.update("update pg_transactions set status = 'REQUESTED', result_message = null, responded_at = null where type = 'CANCEL'")
+        stubPaymentLookup(balanceAmount = 1650)
+
+        assertThat(reconcileService.reconcileUnknownCancels()).isZero()
+        clock.advance(Duration.ofMinutes(3))
+        assertThat(reconcileService.reconcileUnknownCancels()).isEqualTo(1)
+
+        assertPayment(paymentId, "PARTIAL_CANCELED", 1650)
+        assertThat(cancelTransactionStatus()).isEqualTo("SUCCEEDED")
+    }
+
+    /** 2,650원 승인 뒤 1,000원 부분 취소를 보냈는데 응답 시간이 초과됐다. 결제 ID를 돌려준다 */
+    private fun approvedThenUnknownPartialCancel(): Long {
+        stubApprove(approved())
+        val rentalId = rideAndReturn(readyMember())
+        awaitPayment(rentalId, "APPROVED")
+        val paymentId = paymentId(rentalId)
+        stubCancel(okJson("""{"paymentKey":"pk_1","orderId":"o","status":"PARTIAL_CANCELED","totalAmount":2650,"balanceAmount":1650}""").withFixedDelay(2000))
+
+        postJson("/api/v1/payments/$paymentId/cancel", """{"amount":1000,"reason":"고객 불편 보상"}""").andExpect {
+            status { isServiceUnavailable() }
+            jsonPath("$.code") { value("PG_RESULT_UNKNOWN") }
+        }
+        assertPayment(paymentId, "APPROVED", 1650)
+        assertThat(cancelTransactionStatus()).isEqualTo("UNKNOWN")
+        return paymentId
+    }
+
     private fun stubInquiry(
         rentalId: Long,
         amount: Long,
@@ -276,6 +348,26 @@ class PaymentApiTest : ApiTestSupport() {
                 .willReturn(okJson("""{"paymentKey":"pk_1","orderId":"$orderId","status":"DONE","totalAmount":$amount,"balanceAmount":$amount}""")),
         )
     }
+
+    private fun stubPaymentLookup(balanceAmount: Long) {
+        wireMock.stubFor(
+            get(urlPathEqualTo("/v1/payments/pk_1")).willReturn(
+                okJson("""{"paymentKey":"pk_1","orderId":"o","status":"PARTIAL_CANCELED","totalAmount":2650,"balanceAmount":$balanceAmount}"""),
+            ),
+        )
+    }
+
+    private fun assertPayment(
+        paymentId: Long,
+        status: String,
+        balanceAmount: Long,
+    ) {
+        val row = jdbc.queryForMap("select status, balance_amount from payments where id = ?", paymentId)
+        assertThat(row["status"]).isEqualTo(status)
+        assertThat(row["balance_amount"]).isEqualTo(balanceAmount)
+    }
+
+    private fun cancelTransactionStatus(): String = jdbc.queryForObject("select status from pg_transactions where type = 'CANCEL'", String::class.java)!!
 
     private val anyCancelPath = urlPathMatching("/v1/payments/[^/]+/cancel")
 

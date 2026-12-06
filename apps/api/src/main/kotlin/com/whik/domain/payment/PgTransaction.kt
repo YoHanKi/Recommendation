@@ -71,6 +71,9 @@ class PgTransaction private constructor(
     var respondedAt: Instant? = null
         protected set
 
+    /** 결과가 확정되지 않았다: 보냈는지조차 모르거나(REQUESTED) 보냈는데 결과를 모른다(UNKNOWN) */
+    fun isUnsettled(): Boolean = status == PgTransactionStatus.REQUESTED || status == PgTransactionStatus.UNKNOWN
+
     fun record(
         result: PgResult<*>,
         at: Instant,

@@ -9,6 +9,8 @@ import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
 import com.whik.domain.payment.Approval
 import com.whik.domain.payment.ApprovalRequest
 import com.whik.domain.payment.BillingKey
+import com.whik.domain.payment.CancelCheck
+import com.whik.domain.payment.CancelInquiryRequest
 import com.whik.domain.payment.CancelRequest
 import com.whik.domain.payment.Cancellation
 import com.whik.domain.payment.PgResult
@@ -115,6 +117,35 @@ class EasyPayGatewayTest : PgWireMockTestSupport() {
                 ),
             ),
         )
+    }
+
+    @Test
+    fun `결과 모름 취소는 취소 요청 키와 요청 날짜로 거래 상태를 조회하고, 취소 거래가 있으면 Applied다`() {
+        wireMock.stubFor(
+            post(urlPathEqualTo("/api/trades/retrieveTransaction")).willReturn(
+                okJson("""{"resCd":"0000","resMsg":"정상","shopTransactionId":"idem-cancel-1","cancelPgCno":"PG0002","cancelAmount":1000,"statusCode":"TS06"}"""),
+            ),
+        )
+
+        val result = gateway.inquireCancel(CancelInquiryRequest("PG0001", "idem-cancel-1", Instant.parse("2026-12-04T15:30:00Z")))
+
+        assertThat(result).isEqualTo(PgResult.Success(CancelCheck.Applied(1000)))
+        wireMock.verify(
+            postRequestedFor(urlPathEqualTo("/api/trades/retrieveTransaction")).withRequestBody(
+                equalToJson("""{"mallId":"T0000001","shopTransactionId":"idem-cancel-1","transactionDate":"20261205"}"""),
+            ),
+        )
+        wireMock.verify(0, postRequestedFor(urlPathEqualTo("/api/trades/revise")))
+    }
+
+    @Test
+    fun `취소 거래를 찾지 못하면 취소되지 않았다는 증거로 쓰지 않고 Unknown으로 둔다`() {
+        // "거래 없음" resCd는 KICC 문서에 없다. 어떤 실패 코드든 반영 안 됨으로 판단하지 않는다
+        wireMock.stubFor(post(urlPathEqualTo("/api/trades/retrieveTransaction")).willReturn(okJson("""{"resCd":"R999","resMsg":"거래 없음"}""")))
+
+        val result = gateway.inquireCancel(CancelInquiryRequest("PG0001", "idem-cancel-1", Instant.now()))
+
+        assertThat(result).isInstanceOf(PgResult.Unknown::class.java)
     }
 
     private fun approvalRequest() =

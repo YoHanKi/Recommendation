@@ -43,6 +43,11 @@ interface TossPaymentsClient {
         @PathVariable orderId: String,
     ): TossPaymentResponse
 
+    @GetMapping("/v1/payments/{paymentKey}")
+    fun findByPaymentKey(
+        @PathVariable paymentKey: String,
+    ): TossPaymentResponse
+
     companion object {
         const val NAME = "toss-payments"
     }

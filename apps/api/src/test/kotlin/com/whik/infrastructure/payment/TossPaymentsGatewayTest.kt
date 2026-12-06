@@ -11,6 +11,8 @@ import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
 import com.whik.domain.payment.Approval
 import com.whik.domain.payment.ApprovalRequest
 import com.whik.domain.payment.BillingKey
+import com.whik.domain.payment.CancelCheck
+import com.whik.domain.payment.CancelInquiryRequest
 import com.whik.domain.payment.InquiryRequest
 import com.whik.domain.payment.PgResult
 import com.whik.infrastructure.payment.toss.TossPaymentsGateway
@@ -107,6 +109,34 @@ class TossPaymentsGatewayTest : PgWireMockTestSupport() {
         val result = gateway.inquire(InquiryRequest("order-404", "idem-1", Instant.now()))
 
         assertThat(result).isEqualTo(PgResult.Declined("NOT_FOUND_PAYMENT", "존재하지 않는 결제 정보 입니다."))
+    }
+
+    @Test
+    fun `결과 모름 취소는 취소를 다시 보내지 않고 paymentKey로 결제를 조회해 남은 금액을 돌려준다`() {
+        wireMock.stubFor(
+            get(urlPathEqualTo("/v1/payments/pk_1")).willReturn(
+                okJson(
+                    """{"paymentKey":"pk_1","orderId":"order-1","status":"PARTIAL_CANCELED","totalAmount":2500,"balanceAmount":1500,
+                       "cancels":[{"cancelAmount":1000,"transactionKey":"tk_1","cancelStatus":"DONE","cancelRequestId":null}]}""",
+                ),
+            ),
+        )
+
+        val result = gateway.inquireCancel(CancelInquiryRequest("pk_1", "idem-cancel-1", Instant.now()))
+
+        assertThat(result).isEqualTo(PgResult.Success(CancelCheck.Remaining(1500)))
+        wireMock.verify(0, postRequestedFor(urlPathEqualTo("/v1/payments/pk_1/cancel")))
+    }
+
+    @Test
+    fun `결제 조회 응답에 남은 금액이 없으면 판단하지 않도록 Unknown이다`() {
+        wireMock.stubFor(
+            get(urlPathEqualTo("/v1/payments/pk_1")).willReturn(okJson("""{"paymentKey":"pk_1","orderId":"order-1","status":"DONE","totalAmount":2500}""")),
+        )
+
+        val result = gateway.inquireCancel(CancelInquiryRequest("pk_1", "idem-cancel-1", Instant.now()))
+
+        assertThat(result).isInstanceOf(PgResult.Unknown::class.java)
     }
 
     private fun circuitBreaker() = circuitBreakerRegistry.circuitBreaker(TossPaymentsGateway.CIRCUIT_BREAKER)

@@ -36,6 +36,12 @@ interface EasyPayClient {
         @RequestBody body: EasyPayRetrieveRequest,
     ): EasyPayApprovalResponse
 
+    /** 같은 거래 상태 조회 API를 취소 요청 키로 부른다. 취소 거래면 응답이 취소 응답 형식을 따른다 (KICC 문서) */
+    @PostMapping("/api/trades/retrieveTransaction", consumes = [MediaType.APPLICATION_JSON_VALUE])
+    fun retrieveCancelTransaction(
+        @RequestBody body: EasyPayRetrieveRequest,
+    ): EasyPayReviseResponse
+
     companion object {
         const val NAME = "easypay"
     }

@@ -4,6 +4,8 @@ import com.whik.domain.payment.Approval
 import com.whik.domain.payment.ApprovalRequest
 import com.whik.domain.payment.BillingKey
 import com.whik.domain.payment.BillingKeyIssueRequest
+import com.whik.domain.payment.CancelCheck
+import com.whik.domain.payment.CancelInquiryRequest
 import com.whik.domain.payment.CancelRequest
 import com.whik.domain.payment.Cancellation
 import com.whik.domain.payment.InquiryRequest
@@ -135,6 +137,34 @@ class EasyPayGateway(
                     ),
                 )
             toApproval(response, verifyMessage = false)
+        }
+
+    /**
+     * 결과를 모르는 취소: 그 취소 요청의 shopTransactionId와 요청 날짜로 거래 상태를 조회한다 (어제·오늘 요청만).
+     *
+     * - 거래 상태 조회는 응답을 못 받은 승인·취소 요청 모두가 대상이고, 응답은 원래 요청(취소)의 응답 형식을 따른다. msgAuthValue는 없다.
+     *   https://docs.kicc.co.kr/en/docs/online-payment/management/query-status
+     * - 취소 응답의 cancelPgCno(취소 거래 번호)·cancelAmount가 있으면 이 취소가 처리된 것이다.
+     *   https://docs.kicc.co.kr/en/docs/online-payment/management/cancel
+     * - "그런 거래 없음"을 뜻하는 resCd는 문서에서 찾지 못했다. 그래서 실패 응답을 "취소되지 않음"의 증거로 쓰지 않고 Unknown으로 둔다
+     *   (취소되지 않은 건은 확정하지 못하고 수동 확인으로 간다). TODO: 테스트 MID로 응답 형식과 없는 거래의 resCd 확인 (미검증)
+     */
+    override fun inquireCancel(request: CancelInquiryRequest): PgResult<CancelCheck> =
+        guard.call(CIRCUIT_BREAKER) {
+            val response =
+                client.retrieveCancelTransaction(
+                    EasyPayRetrieveRequest(
+                        mallId = properties.mallId,
+                        shopTransactionId = request.idempotencyKey,
+                        transactionDate = yyyyMMdd(request.originalRequestedAt),
+                    ),
+                )
+            val canceledAmount = response.cancelAmount
+            if (response.resCd == SUCCESS && !response.cancelPgCno.isNullOrBlank() && canceledAmount != null) {
+                PgResult.Success(CancelCheck.Applied(canceledAmount))
+            } else {
+                PgResult.Unknown("취소 거래를 확인하지 못했다 resCd=${response.resCd}")
+            }
         }
 
     private fun toApproval(
