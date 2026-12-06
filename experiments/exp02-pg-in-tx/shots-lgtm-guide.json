@@ -452,7 +452,8 @@
           "pad": 2
         },
         {
-          "selector": "[aria-label=\"Collapse folder whik\"]",
+          "selector": "xpath=//button[@aria-label=\"Collapse folder whik\"] | //a[normalize-space()=\"whik\"]",
+          "union": true,
           "step": 2,
           "pad": 3,
           "label": "폴더 펼치기",
@@ -501,10 +502,11 @@
           "label": "반납 20건 ~ 약 55초"
         },
         {
-          "selector": "text=Last * >> nth=0",
+          "selector": "xpath=(//th[normalize-space()=\"Max\"])[1] | (//th[normalize-space()=\"Last *\"])[1]",
+          "union": true,
           "step": 3,
           "pad": 3,
-          "label": "범례 표: 구간 최대값(Max)·마지막 값(Last)",
+          "label": "범례 표 값 열: 구간 최대값(Max)·마지막 값(Last *)",
           "labelPos": "right"
         }
       ]
@@ -755,15 +757,16 @@
       "boxes": [
         {
           "selector": "button[title$=\"::http post /experiments/rentals/{rentalId}/return\"]",
+          "step": 1,
           "pad": 2,
           "label": "HTTP 서버 스팬 (요청 전체)",
           "labelPos": "right"
         },
         {
           "selector": "button[title$=\"::connection\"]",
-          "step": 1,
+          "step": 2,
           "pad": 2,
-          "label": "connection: 커넥션 획득 ~ 반납",
+          "label": "connection: 커넥션 획득 요청 ~ 반환",
           "labelPos": "right"
         },
         {
@@ -779,28 +782,28 @@
         },
         {
           "selector": "button[title$=\"::query\"] >> nth=11",
-          "step": 2,
+          "step": 3,
           "pad": 2,
           "label": "SQL 스팬을 누르면 아래에 속성이 펼쳐진다",
           "labelPos": "right"
         },
         {
           "selector": "text=/^insert into pg_transactions/",
-          "step": 3,
+          "step": 4,
           "pad": 4,
           "label": "jdbc.query[0]: 값 대신 ?",
           "labelPos": "right"
         },
         {
           "selector": "button[title$=\"::HTTP POST\"]",
-          "step": 4,
+          "step": 5,
           "pad": 2,
           "label": "Feign 스팬: PG 호출 (connection 안에 있다)",
           "labelPos": "right"
         },
         {
           "selector": "[data-testid=\"data-testid Panel header Trace\"] button:has-text(\"Related logs\") >> nth=0",
-          "step": 5,
+          "step": 6,
           "pad": 3,
           "label": "이 트레이스의 로그",
           "labelPos": "below"

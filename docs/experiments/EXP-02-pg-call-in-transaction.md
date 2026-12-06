@@ -249,3 +249,29 @@ sequenceDiagram
 - 관측: 실행기 컨텍스트 전파(D의 끊긴 트레이스), 관리 포트 분리, `idle in transaction` 나이 알림, HikariCP `leakDetectionThreshold`
 - B의 요청 스레드 점유: 동시 반납이 요청 스레드 수에 가까울 때
 - B-OSIV에서 획득 시간 초과가 A보다 많은 이유 (HikariCP 핸드오프 순서)
+
+## 부록: 사용 안내용 실행 (20261206-190608-A)
+
+Grafana(otel-lgtm) 사용 안내 캡처(`../assets/captures/phase03/20261206-guide-*.png`, `shots-lgtm-guide.json`)를 찍으려고 조건 A를 한 번 더 돌린 실행이다. 공식 측정(3회 반복)이 아니어서 위 결과 표에는 넣지 않았다. 사용 안내 글의 숫자는 이 실행에서 나왔다.
+
+- 커밋 `32c08d1`(`-dirty` 없음). 공식 측정 `a381b73`과 `apps/`는 같고, 메모리 관측 옵션은 모두 껐다
+- 화면 구간 2026-12-06 19:06:30~19:09:30 KST, 반납 20건 19:07:13. Diff flame graph의 Baseline은 공식 D 실행 `20261206-163506-D`의 반납 ~ +60초
+- 값 전체와 조회 방법: [`results/guide-run-20261206-190608-A.md`](../../experiments/exp02-pg-in-tx/results/guide-run-20261206-190608-A.md), 다시 뽑는 스크립트 `guide-values.mjs`
+
+| 항목 | 값 | 출처 |
+|---|---|---|
+| Hikari pending max | 199 | `analysis.json`, Prometheus |
+| 획득 시간 초과 | 6 (공식 A는 8, 7~9) | `analysis.json`, Prometheus |
+| `idle in transaction` max | 10 | `analysis.json`(1초 스냅숏), Prometheus |
+| Tomcat busy max / max | 200 / 200 | `analysis.json`, Prometheus |
+| 가장 긴 반납 트레이스 / 그 안의 `HTTP POST` | 50.78s / 25.02s (`acquired` +25.7s) | Tempo |
+| 획득 시간 p99 `[1m]` / `[5s]` | 28.7s / 34.3s | Prometheus |
+| 주변 조회 서버 p99 `[1m]` / 5xx 비율 | 30.4s / 0.0144 | Prometheus |
+| PG(Feign) 승인 p99 `[1m]` | 28.6s | Prometheus |
+| timed-waiting 스레드 max | 229 | Prometheus |
+| 힙 G1 Old Gen max / GC 멈춤 max(G1 Young) | 170,393,600B / 85ms | Prometheus |
+| 가장 오래 열린 트랜잭션 (`idle in transaction`) | 24.9s | Prometheus (postgres-exporter) |
+| 락 accesssharelock max | 316 | Prometheus (postgres-exporter) |
+| 획득 시간 초과 로그 | 6줄, 19:07:43~19:07:48 | Loki |
+| wall 합계 / `ConcurrentBag.borrow` (반납 ~ +60초) | 4.00시간 / 2.34시간 (58.5%), D는 0% | Pyroscope |
+| 대시보드 패널 수 | 17 | Grafana API |

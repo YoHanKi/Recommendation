@@ -41,7 +41,7 @@ flowchart LR
 | 대시보드 | `infra/observability/grafana/dashboards/exp02-connection-pool.json` → Grafana `EXP-02 커넥션 풀 고갈` (uid `exp02-pool`) |
 | 부하 스크립트 | `k6/seed.js`(시드), `k6/warmup.js`(워밍업), `k6/load.js`(본 부하) |
 | 실행 스크립트 | `run.sh` |
-| 분석·캡처 | `analyze.mjs`(요약), `evidence.mjs`(텍스트 근거), `trace-info.mjs`(트레이스 펼치기), `capture-run.mjs` + `shots.json`·`shots-otel-tour.json` → `tools/capture/capture.mjs` |
+| 분석·캡처 | `analyze.mjs`(요약), `evidence.mjs`(텍스트 근거), `trace-info.mjs`(트레이스 펼치기), `guide-values.mjs`(사용 안내 글 수치, `results/guide-run-*.md`), `capture-run.mjs` + `shots.json`·`shots-otel-tour.json`·`shots-lgtm-guide.json` → `tools/capture/capture.mjs` |
 
 ## 실행
 
