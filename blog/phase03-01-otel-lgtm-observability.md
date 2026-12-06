@@ -316,4 +316,4 @@ Old Gen이 내려오지 않은 건 고갈 중 Old로 승격된 요청 객체를 
 - [OpenTelemetry Documentation](https://opentelemetry.io/docs/), [docker-otel-lgtm](https://github.com/grafana/docker-otel-lgtm), [OpenTelemetry with Spring Boot](https://spring.io/blog/2025/11/18/opentelemetry-with-spring-boot/)
 - [pyroscope-java v2.9.2](https://github.com/grafana/pyroscope-java/tree/v2.9.2), [jfr-parser](https://github.com/grafana/jfr-parser), [DataDog/java-profiler](https://github.com/DataDog/java-profiler)
 
-다음 글: [PG가 25초 늦었을 뿐인데 주변 킥보드 조회가 44초 걸렸다 (feat. 커넥션 풀)](https://velog.io/@dygks684/pg-call-in-transaction-connection-pool)
+다음 글: [트랜잭션 안의 외부 API 호출은 커넥션 풀을 어떻게 고갈시킬까 (feat. HikariCP)](https://velog.io/@dygks684/pg-call-in-transaction-connection-pool)

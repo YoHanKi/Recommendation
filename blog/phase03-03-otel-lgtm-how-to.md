@@ -1,4 +1,4 @@
-# 내가 알기 위한 otel-lgtm
+# 내가 기억하기 위한 otel-lgtm
 
 ## TL;DR
 
@@ -304,4 +304,4 @@ Baseline은 정상 코드(D) 실행, Comparison은 풀 고갈(A) 실행이다. �
 - Grafana 13.3.2 기준이다. 버전이 바뀌면 메뉴 이름과 위치가 다를 수 있다.
 - `Drilldown`의 `Metrics`·`Logs`·`Traces`는 이 글에서 다루지 않았다.
 
-이전 글: [otel과 lgtm (feat. OpenTelemetry, grafana/otel-lgtm)](https://velog.io/@dygks684/otel-lgtm-jvm-observability), [PG가 25초 늦었을 뿐인데 주변 킥보드 조회가 44초 걸렸다 (feat. 커넥션 풀)](https://velog.io/@dygks684/pg-call-in-transaction-connection-pool)
+이전 글: [otel과 lgtm (feat. OpenTelemetry, grafana/otel-lgtm)](https://velog.io/@dygks684/otel-lgtm-jvm-observability), [트랜잭션 안의 외부 API 호출은 커넥션 풀을 어떻게 고갈시킬까 (feat. HikariCP)](https://velog.io/@dygks684/pg-call-in-transaction-connection-pool)
