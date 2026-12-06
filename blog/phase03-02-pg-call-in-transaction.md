@@ -79,13 +79,13 @@ A·C-NS·B-OSIV는 반납과 상관없는 API까지 느려졌다. 주변 조회 
 
 조건 A를 도구별로 따라간 순서다.
 
-### 트레이스 — 쿼리는 1ms, 커넥션 대기는 26초
+### 트레이스 — 느린 주변 조회의 커넥션 대기 확인하기
 
 ![느린 주변 조회 트레이스](https://raw.githubusercontent.com/YoHanKi/Recommendation/main/docs/assets/captures/phase03/20261206-P13-tempo-exp02-nearby-trace-A.png)
 
 26.3초 걸린 주변 조회다. `connection` 스팬(커넥션 요청부터 풀에 돌려줄 때까지)이 26.3초 내내 이어지고 실제 쿼리는 1ms도 안 된다. 앱 CPU는 200%(2코어) 중 5~35%였다.
 
-### Hikari — 대기 요청이 199까지 올랐다
+### Hikari 지표 — 커넥션 대기 요청 수 확인하기
 
 ![조건 A의 Hikari 커넥션](https://raw.githubusercontent.com/YoHanKi/Recommendation/main/docs/assets/captures/phase03/20261206-P13-grafana-exp02-hikari-A.png)
 
@@ -95,7 +95,7 @@ active는 10/10에 붙고, 대기(pending)는 199까지 올라 50초 넘게 머�
 
 예상은 10~30이었다. 199에서 멈춘 건 Tomcat 요청 스레드 200개가 상한이어서다. 기다리는 요청이 스레드를 다 차지하자 대기 수도 더 늘지 못했다.
 
-### 스레드 덤프 — 190개가 커넥션을 기다린다
+### 스레드 덤프 — 요청 스레드가 멈춘 위치 확인하기
 
 반납 후 20초의 스레드 덤프다 ([근거](https://github.com/YoHanKi/Recommendation/blob/main/experiments/exp02-pg-in-tx/results/evidence/A-20261206-155915-A.txt)).
 
@@ -109,7 +109,7 @@ active는 10/10에 붙고, 대기(pending)는 199까지 올라 50초 넘게 머�
 
 `ConcurrentBag.borrow`는 HikariCP가 커넥션을 빌려주는 메서드로, 빈 커넥션이 없으면 `connectionTimeout`만큼 기다린다. 나머지 10개는 `@Transactional` 안에서 PG 응답을 기다리며 커넥션 10개를 모두 점유하고 있었다.
 
-### pg_stat_activity — DB는 쉬고 있었다
+### pg_stat_activity — DB 세션 상태 확인하기
 
 ![조건 A의 PostgreSQL 세션 상태](https://raw.githubusercontent.com/YoHanKi/Recommendation/main/docs/assets/captures/phase03/20261206-P13-grafana-exp02-pg-activity-A.png)
 
@@ -117,13 +117,13 @@ active는 10/10에 붙고, 대기(pending)는 199까지 올라 50초 넘게 머�
 
 ![This is fine](https://velog.velcdn.com/images/dygks684/post/4fa8f4ba-bfcc-4f94-9115-1494966d9ee2/image.jpg)
 
-### 반납 트레이스 — PG 호출이 커넥션 스팬 안에 있다
+### 반납 트레이스 — PG 호출과 커넥션 점유 구간 확인하기
 
 ![50.6초 걸린 반납 트레이스](https://raw.githubusercontent.com/YoHanKi/Recommendation/main/docs/assets/captures/phase03/20261206-P13-tempo-exp02-return-trace-A.png)
 
 50.6초 걸린 2차 반납이다. 위쪽 상자는 커넥션을 기다린 25.4초, 아래쪽 상자는 커넥션을 잡은 채 기다린 PG 승인 25초다. Feign `HTTP POST` 스팬이 `connection` 스팬 안에 있다.
 
-### wall 프로파일 — 커넥션 대기 2.63시간, PG 호출 7.7분
+### wall 프로파일 — 스레드가 시간을 쓴 곳 확인하기
 
 반납 후 60초 동안 모든 스레드의 wall-clock 시간을 더했다.
 
@@ -133,7 +133,7 @@ active는 10/10에 붙고, 대기(pending)는 199까지 올라 50초 넘게 머�
 
 서비스를 멈춘 건 느린 PG가 아니라 커넥션을 잡은 채 PG를 기다린 요청 10개였다.
 
-### 시간 초과 — 8건뿐인 이유
+### 시간 초과 — 획득 시간 초과가 적었던 이유 확인하기
 
 PG 지연(25초)이 `connectionTimeout`(30초)보다 짧아서다. 앞선 반납이 25초 만에 커넥션을 반환하니 대부분 30초 전에 커넥션을 가져갔다.
 
@@ -222,7 +222,7 @@ OSIV는 요청이 끝날 때 EntityManager를 닫는다. 여기에 `DELAYED_ACQU
 
 반납 응답에서 뺀 PG 대기 25초는 실행기로 옮겨 갔다.
 
-### 실행기 — 스레드 8개로 차례로 나간다
+### @Async 실행기 — 결제가 처리되는 순서 확인하기
 
 Spring Boot 기본 실행기는 코어 8, 대기열 무제한이다. PG 호출은 반납 후 0초에 8건, 25~26초에 8건, 50~51초에 2~3건 시작했고 약 75초에 끝났다.
 
@@ -230,13 +230,13 @@ Spring Boot 기본 실행기는 코어 8, 대기열 무제한이다. PG 호출�
 
 active가 8에서 더 오르지 않고 대기열(노란 선)이 25초마다 계단처럼 줄어든다.
 
-### 서킷 브레이커 — 열려도 커넥션은 못 돌려준다
+### 서킷 브레이커 — 서킷이 열리는 시점 확인하기
 
 두 번째 묶음 8건이 느린 호출로 기록된 시점(반납 후 51~52초, 누적 16건)에 서킷이 열렸고, 그 뒤 결제 2~4건은 `NOT_SENT`로 남았다.
 
 A에서도 서킷은 52초에 열렸지만, 20건이 거의 동시에 PG를 호출해서 결제 22건(워밍업 2건 포함)이 모두 승인됐다. 서킷을 끈 A도 p99 43.8초로 같았다. 느린 호출로 판단하려면 호출이 끝나야 하고, 그때는 이미 풀이 25초 동안 막혀 있다.
 
-### 트레이스 — 반납과 결제가 끊긴다
+### 트레이스 — 반납과 결제 트레이스 연결 확인하기
 
 ![D의 Tempo 검색](https://raw.githubusercontent.com/YoHanKi/Recommendation/main/docs/assets/captures/phase03/20261206-P13-tempo-exp02-search-D.png)
 

@@ -24,7 +24,7 @@
 
 ## OpenTelemetry와 LGTM, 무엇일까?
 
-### OpenTelemetry는 만드는 쪽과 받는 쪽 사이의 약속이다
+### OpenTelemetry — 텔레메트리를 만들고 내보내는 표준
 
 OpenTelemetry(OTel)는 도구라기보다 표준이다. 앱이 텔레메트리(지표, 트레이스, 로그)를 어떤 형식으로 만들고 어떤 프로토콜로 내보낼지 벤더 중립적으로 정한 CNCF 프로젝트다. 몇 개 레이어로 나뉜다.
 
@@ -37,7 +37,7 @@ OpenTelemetry(OTel)는 도구라기보다 표준이다. 앱이 텔레메트리(�
 
 받은 데이터를 어디에 저장하고 어떻게 보여 줄지는 OTel이 아니라 백엔드가 정한다. 앱은 OTLP로 내보내기만 하면 되고, 백엔드는 Grafana 스택이든 상용 APM이든 바꿀 수 있다. 운영에서 백엔드를 바꿔도 앱 코드는 그대로다. OTel을 쓰는 가장 큰 이유다.
 
-### LGTM은 받는 쪽 넷, 여기에 하나 더
+### LGTM — 텔레메트리를 저장하고 조회하는 스택
 
 LGTM은 Grafana Labs 오픈소스 관측 스택의 앞 글자를 딴 이름이다. Loki(로그), Grafana(화면), Tempo(트레이스), Mimir(지표). 코드 리뷰의 그 LGTM과 글자가 같다.
 
@@ -84,7 +84,7 @@ Pyroscope 자바 에이전트는 수집기를 거치지 않고 Pyroscope(4040)�
 
 정상일 때의 화면과, 다음 글에서 재현한 장애(가짜 PG 승인 지연 25초 + 반납 20건 동시 → 커넥션 풀 고갈, 조건 A) 중의 화면을 함께 실었다.
 
-### 지표 — PromQL 한 줄이면 풀 안이 보인다
+### 지표 — PromQL로 커넥션 풀 확인하기
 
 ![Explore에서 Hikari 대기 요청 조회](https://raw.githubusercontent.com/YoHanKi/Recommendation/main/docs/assets/captures/phase03/20261206-otel-prometheus-explore-hikari.png)
 
@@ -100,7 +100,7 @@ Pyroscope 자바 에이전트는 수집기를 거치지 않고 Pyroscope(4040)�
 | JVM | `jvm_threads_states`, `jvm_memory_used_bytes`, `jvm_gc_pause_milliseconds_bucket` |
 | PostgreSQL | `pg_stat_activity_count` (`state`), `pg_stat_activity_max_tx_duration`, `pg_locks_count` |
 
-### 트레이스 — `connection` 스팬이 주인공이다
+### 트레이스 — connection 스팬으로 커넥션 점유 시간 확인하기
 
 정상 상태의 주변 조회 요청이다.
 
@@ -118,7 +118,7 @@ Pyroscope 자바 에이전트는 수집기를 거치지 않고 Pyroscope(4040)�
 
 Feign 스팬은 두 `connection` 스팬 사이에 있다. PG를 호출하는 동안 커넥션을 잡고 있지 않다는 걸 코드를 읽지 않아도 트레이스에서 바로 확인할 수 있다. `HTTP POST`가 `connection` 안으로 들어가면 다음 글에서 다룬 장애가 된다. SQL 스팬을 붙인 가장 큰 이유가 이 확인이다.
 
-### 로그 — trace_id 한 번 클릭
+### 로그 — trace_id로 해당 요청의 트레이스 찾기
 
 ![로그에서 트레이스로](https://raw.githubusercontent.com/YoHanKi/Recommendation/main/docs/assets/captures/phase03/20261206-otel-loki-log-trace-link.png)
 
@@ -126,7 +126,7 @@ Feign 스팬은 두 `connection` 스팬 사이에 있다. PG를 호출하는 동
 
 로그 한 줄에 풀 이름, 대기 시간, 그 시점의 풀 상태가 다 있다. `whik-main - Connection is not available, request timed out after 30000ms (total=10, active=10, idle=0, waiting=198)`. trace_id를 누르면 Tempo에서 이 요청의 트레이스가 바로 열린다. 시각을 맞춰 가며 로그와 트레이스를 대조하지 않아도 된다.
 
-### 프로파일 — CPU만 보면 장애가 안 보인다
+### 프로파일 — wall 프로파일로 대기 시간 확인하기
 
 Pyroscope는 자바 에이전트(2.9.2, async-profiler 4.5 내장)로 붙였다. `-javaagent`로 붙지만 바이트코드를 수정하지 않고 샘플링한다. 이벤트는 `wall`로 둬서 CPU를 쓰든 기다리든 시간을 세게 했다. 이번 장애에는 wall이 꼭 필요했다.
 
@@ -136,13 +136,13 @@ CPU 프로파일이다. 왼쪽 상자는 함수별 CPU 시간 표, 오른쪽 위
 
 CPU 프로파일로는 CPU를 많이 쓰는 코드를 찾는다. 그런데 커넥션 풀이 고갈되면 요청 스레드 대부분이 `ConcurrentBag.borrow`에서 파킹돼 CPU를 거의 쓰지 않는다. 장애 동안 앱 CPU는 2코어 기준 200% 중 5~35%였다([DIAG-01](https://github.com/YoHanKi/Recommendation/blob/main/docs/diagnosis/DIAG-01-connection-pool-exhaustion-by-pg-call.md)). CPU 플레임 그래프만 보면 한가한 서버처럼 보인다. wall 프로파일은 대기 시간도 센다. 같은 장애를 wall로 보면 반납 후 60초 동안 커넥션 대기가 2.63시간, PG 호출이 7.70분으로 대부분을 차지한다(모든 스레드 합계). 이 캡처는 다음 글에 있다.
 
-### 대시보드 — 장애 중 스레드는 대부분 대기 중이다
+### 대시보드 — 장애 중 JVM 스레드 상태 확인하기
 
 ![장애 중 JVM 스레드 상태](https://raw.githubusercontent.com/YoHanKi/Recommendation/main/docs/assets/captures/phase03/20261206-P13-grafana-exp02-jvm-threads-A.png)
 
 JVM 스레드 상태 패널이다. 빨간 상자(반납 20건부터 약 55초) 구간에서 빨간 선 timed-waiting은 200 위로 올라가고, 파란 선 runnable은 바닥에 머문다.
 
-스레드는 200개 넘게 살아 있지만 실제로 실행 중인 스레드는 거의 없다. 지표·트레이스·프로파일이 알려 주는 범위는 다르다. 지표는 '무언가를 기다린다'까지, 트레이스는 '무엇을 기다리나'(커넥션)까지, 스레드 덤프와 wall 프로파일은 '코드 어디서'(`ConcurrentBag.borrow`)까지 알려 준다. 원인은 화면 하나로는 안 나오고 넷을 함께 봐야 나온다. 이 순서로 장애를 추적한 과정은 [다음 글](https://velog.io/@dygks684/pg-call-in-transaction-connection-pool)에 정리했다.
+스레드는 200개 넘게 살아 있지만 실제로 실행 중인 스레드는 거의 없다. 도구마다 확인할 수 있는 범위가 다르다. 지표는 '무언가를 기다린다'까지, 트레이스는 '무엇을 기다리나'(커넥션)까지, 스레드 덤프와 wall 프로파일은 '코드 어디서'(`ConcurrentBag.borrow`)까지 알려 준다. 원인은 화면 하나로는 안 나오고 넷을 함께 봐야 나온다. 이 순서로 장애를 추적한 과정은 [다음 글](https://velog.io/@dygks684/pg-call-in-transaction-connection-pool)에 정리했다.
 
 ## 어떤 객체가 쌓이는지도 볼 수 있을까?
 
@@ -159,13 +159,13 @@ Datadog이나 WhaTap 같은 상용 APM에서는 어떤 객체가 쌓이는지 �
 
 메모리 관측 도구는 측정 결과를 바꾼다. 그래서 아래 실행은 모두 공식 측정과 따로 돌렸다([DIAG-02](https://github.com/YoHanKi/Recommendation/blob/main/docs/diagnosis/DIAG-02-heap-during-pool-exhaustion.md)).
 
-### JVM 지표 — 장애가 끝나도 Old Gen이 그대로다
+### JVM 지표 — Old Gen 사용량 확인하기
 
 A의 공식 측정 3회에서 고갈 56초 동안 Old로 42.5~51MB가 승격됐다. 회복 뒤 60초 동안 승격은 0~0.4MB로 거의 없었는데도, G1 Old Gen 사용량 최대값은 161.7~169MB로 반납 전(121.5~123MB)까지 내려오지 않았다. 그래프만 보면 누수 같다.
 
 G1은 Old 점유율이 기준(IHOP)을 넘어야 혼합 GC를 시작한다. 그래서 Old가 줄지 않는 건 객체가 아직 살아 있거나, 죽었지만 아직 수거되지 않았거나 둘 중 하나다. 지표로는 둘을 구분할 수 없어 살아 있는 객체를 직접 세야 한다.
 
-### Pyroscope 할당 프로파일 — 클래스 대신 메서드가 보인다
+### Pyroscope — 할당 프로파일로 할당 위치 찾기
 
 Pyroscope 에이전트에 설정 두 줄을 더해 할당 프로파일을 켰다.
 
@@ -186,7 +186,7 @@ live 프로파일에서는 고갈 중 1위가 `io/pyroscope/vendor/okio/Segment.
 
 Pyroscope 할당 프로파일로는 '어느 코드가 할당을 많이 하나'까지 볼 수 있다. '무엇이 쌓이나'는 다른 도구가 필요하다.
 
-### jcmd 히스토그램 — 살아 있는 객체를 클래스별로 센다
+### jcmd — 클래스 히스토그램으로 살아 있는 객체 세기
 
 `jcmd <pid> GC.class_histogram`은 Full GC를 요청한 뒤 살아 있는 객체를 클래스별로 센다. 반납 시각 기준으로 정해진 초마다 찍어 비교했다. 힙 합계의 A 값은 힙 덤프를 뜬 실행 기준이다.
 
@@ -201,7 +201,7 @@ Pyroscope 할당 프로파일로는 '어느 코드가 할당을 많이 하나'�
 
 부하가 끝나자 A의 살아 있는 힙은 반납 전 크기로 돌아왔다. 열린 연결은 D에서도 똑같이 2,000개 가까이 늘었다. 이 숫자는 뒤의 MAT에서 다시 나온다.
 
-### Glowroot — 장애 중에도 힙과 스레드를 바로 본다
+### Glowroot — 장애 중 힙 히스토그램 확인하기
 
 jcmd는 찍어 두고 나중에 봐야 한다. 장애 중에 화면으로 바로 보려고 오픈소스 APM인 Glowroot(0.14.8)를 `-javaagent`로 붙였다. Glowroot UI는 서비스의 Tomcat이 아닌 자체 Netty 서버에서 돈다. 그래서 요청 스레드 200개가 모두 막힌 반납 +15초에도 힙 히스토그램을 열 수 있었다.
 
@@ -215,7 +215,7 @@ Hikari 대기 칸 197개는 Prometheus에서 본 대기 요청 최대 199와 거
 
 반납 트랜잭션의 1분 집계다. 평균 37.6초가 PG 호출(위 상자, `http client` 25,006ms)과 커넥션 획득 대기(아래 상자, `jdbc get connection` 12,572ms)로 나뉜다. SQL 실행은 수십 ms뿐이다. 주변 조회는 평균 2.09초 중 2.08초가 `jdbc get connection`이었다. 트레이스로는 요청 하나씩, Glowroot로는 엔드포인트별 평균으로 본다.
 
-### Glowroot 기본 설정 — 바인드 값과 빌링키 URL이 남는다
+### Glowroot 주의 — 기본 설정이 기록하는 값 확인하기
 
 Glowroot는 기본 설정으로 JDBC 바인드 값을 모두 기록한다(`captureBindParametersIncludes: [".*"]`). 요청 파라미터도 비밀번호·토큰 등 몇 가지만 가리고 모두 기록한다(`captureRequestParameters: ["*"]`). 이 서버는 바인드 값에 개인정보 암호문과 빌링키가 들어가서 둘 다 껐다.
 
@@ -230,7 +230,7 @@ Glowroot는 기본 설정으로 JDBC 바인드 값을 모두 기록한다(`captu
 
 feign-micrometer는 트레이스에 템플릿 URL(`/v1/billing/{billingKey}`)을 남기지만, Glowroot는 값이 채워진 실제 URL을 기록한다. 플러그인 설정에서 이걸 끄는 속성은 찾지 못했다. 실험 값은 가짜(`bk_exp_…`, 서울시청 좌표)였다. 에이전트 방식 APM을 붙이기 전에는 기본 설정이 무엇을 기록하는지부터 확인해야 한다.
 
-### 힙 덤프 + MAT — 누가 잡고 있는지 본다
+### MAT — 힙 덤프로 객체를 잡고 있는 참조 찾기
 
 히스토그램으로는 개수만 알 수 있다. 누가 참조하는지는 힙 덤프를 떠서 Eclipse MAT로 봐야 한다. 반납 +20초 무렵 `jcmd GC.heap_dump`로 250MB 덤프를 떴고, 그동안 앱이 1.735초 멈췄다.
 
@@ -244,7 +244,7 @@ feign-micrometer는 트레이스에 템플릿 URL(`/v1/billing/{billingKey}`)을
 
 연결당 `byte[]`가 약 16.5KB(7,190개, 32.9MB)다. k6는 시나리오마다 VU 1,000개를 미리 만들고, VU마다 keep-alive 연결을 하나씩 연다. 시나리오가 둘이면 2,000개 남짓이다. jcmd 히스토그램에서 D의 연결이 똑같이 늘었다가 0이 된 이유다.
 
-누수가 아니라 부하 도구가 열어 둔 연결이었다. Leak Suspects는 가장 큰 덩어리를 짚을 뿐이고, 그게 누수인지는 D 같은 비교 대상이 있어야 판단할 수 있다.
+누수가 아니라 부하 도구가 열어 둔 연결이었다. Leak Suspects는 가장 큰 메모리를 차지한 객체를 알려 줄 뿐이다. 그게 누수인지는 D 같은 비교 대상이 있어야 판단할 수 있다.
 
 ![MAT Top-Level Dominator Classes](https://raw.githubusercontent.com/YoHanKi/Recommendation/main/docs/assets/captures/phase03/20261206-P13-mat-exp02-dominator-A.png)
 
@@ -252,7 +252,7 @@ Top-Level Dominator Classes 화면이다. 맨 위가 연결 1,996개, 가운데 
 
 OQL로 대기 칸도 셌다. Tomcat 작업 큐(`TaskQueue`)의 `count`는 594였고, 이 큐가 차지한 메모리는 28,776바이트였다. Hikari `ConcurrentBag`의 `waiters`는 191이었다. 기다리는 요청은 많았지만 대기 칸 하나하나는 가벼웠다.
 
-### JFR — 할당 클래스와 누수 후보
+### JFR — 클래스별 할당과 누수 후보 확인하기
 
 JDK 기본 JFR(`settings=profile`)을 켜고 `jfr view`로 표를 뽑았다.
 
@@ -261,7 +261,7 @@ JDK 기본 JFR(`settings=profile`)을 켜고 `jfr view`로 표를 뽑았다.
 
 GC 루트 경로는 `path-to-gc-roots=true`를 줬는데도 `N/A`로 나왔다(원인 미확인).
 
-### 결론 — 누수가 아니라 적체였다
+### 판단 — 누수와 적체 구분하기
 
 풀 고갈 동안 힙에서 늘어난 건 세 가지였고, 모두 상한이 있는 값에 묶여 있었다([DIAG-02](https://github.com/YoHanKi/Recommendation/blob/main/docs/diagnosis/DIAG-02-heap-during-pool-exhaustion.md)).
 
@@ -275,7 +275,7 @@ GC 루트 경로는 `path-to-gc-roots=true`를 줬는데도 `N/A`로 나왔다(�
 
 Old Gen이 내려오지 않은 건 고갈 중 Old로 승격된 요청 객체를 G1이 아직 수거하지 않았기 때문으로 본다. Full GC를 강제하는 히스토그램에서는 이 객체들이 빠진다. G1 로그로 확인하지는 않았다(추정). 늘어난 요청 스레드의 스택은 힙 밖이라 어느 도구에도 나오지 않았다(NMT를 켜지 않아 미확인).
 
-### 관측 비용 — 도구를 켜면 결과가 바뀐다
+### 관측 비용 — 도구가 측정 결과를 바꾸는 정도 확인하기
 
 도구를 하나씩 켠 실행(각 1회)을 공식 측정과 비교했다.
 
@@ -291,7 +291,7 @@ Old Gen이 내려오지 않은 건 고갈 중 Old로 승격된 요청 객체를 
 
 수십 초짜리 장애는 도구를 켜도 그대로 보인다. A는 무엇을 켜도 주변 조회 p99가 40초 안팎이었다. 하지만 정상 경로의 ms 단위 지연은 달라진다. 그래서 메모리 관측을 켠 실행은 관찰용으로만 쓰고, 어느 도구가 결과를 바꿨는지 알 수 있게 도구별로 따로 돌렸다.
 
-### 도구 선택 — 질문별로 고른다
+### 도구 선택 — 질문별로 도구 고르기
 
 | 알고 싶은 것 | 도구 | 비용 |
 |---|---|---|
