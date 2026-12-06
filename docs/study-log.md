@@ -7,6 +7,7 @@
 | 0 | | |
 | 1 | | |
 | 2 | | |
+| 3 | | |
 
 ---
 
@@ -189,7 +190,7 @@
 
 ### 내 답
 
-1.
+1. PG 응답이 늦어지면 커넥션 풀이 10개에서 최대 개수까지 커넥션을 새로 만들며 부하가 생기고, 최대까지 맺은 뒤에는 요청이 기다리며 길어진다. 타임아웃이 나면 우리 쪽은 취소 처리됐거나 UNKNOWN인데, PG 승인을 취소하지 않았다면 돈은 빠져나갔지만 데이터는 없는 상태가 생긴다. 커밋 전까지 락을 잡고 있으니 락 경합이 생기고, 락 순서를 보장하지 않아 데드락도 생길 수 있다.
 2.
 3.
 4.
@@ -198,7 +199,69 @@
 
 ### 피드백
 
+**1번** (2026-12-06)
+
+- 맞은 것: 커밋 전까지 행 락을 쥐어 경합이 생긴다. PG 타임아웃 뒤 돈은 나갔는데 기록이 없는 상태가 생긴다
+- 틀린 것: 커넥션을 "최대까지 새로 만드는 부하"가 문제가 아니다. 풀 설정이 없으면 HikariCP 기본값은 `maximumPoolSize` 10, `minimumIdle`은 최대 크기와 같아서 풀이 처음부터 10개로 고정된다. 문제는 **10개가 PG를 기다리며 아무 일도 하지 않은 채 묶이는 것**이다 (PostgreSQL에서는 `idle in transaction` 세션)
+  - 동시 반납 20건: 앞 10건이 커넥션을 최대 30초 쥐고, 11번째부터는 `connectionTimeout`(기본 30초)만큼 기다리다 `SQLTransientConnectionException`으로 실패할 수 있다 (추정, 미검증)
+  - 빠진 것: **피해가 반납에서 끝나지 않는다.** 커넥션이 필요한 모든 API(대여, 주변 조회, 위치 보고)가 같은 풀을 기다린다. 외부 시스템 하나가 느려지면 서비스 전체가 멈춘다
+  - 락과 풀은 서로를 키운다: 같은 기기의 위치 보고가 기기 행 락을 기다리는 동안에도 커넥션을 쥐고 있다
+- 덜 짚은 것 (정합성): 이 경우의 핵심은 **PG 호출이 DB 트랜잭션에 들어오지 않는다**는 점이다 (롤백되지 않는다)
+  - PG 응답 시간 초과로 예외가 나면 `@Transactional`이 **반납까지 롤백**한다. 이용자는 기기를 세웠는데 대여는 계속 진행 중이고, 요금이 계속 오르고, 기기는 `IN_USE`로 남는다
+  - 결제 시도 기록(요청 키)도 같이 롤백되어, 나중에 PG에 조회해 맞출 근거가 사라진다. "결과 모름"을 대사할 수조차 없다
+  - 카드 거절처럼 PG가 정상적으로 실패해도 반납이 실패한다. 결제 실패가 이용 종료를 막으면 안 된다 (미납으로 남기고 반납은 끝낸다)
+  - 그래서 지금 설계는 반납 커밋 → 결제 요청 기록 커밋(`IN_PROGRESS`, 요청 키) → 트랜잭션 밖 PG 호출 → 결과 반영으로 나눴다
+- 과한 것 (데드락): 데드락은 트랜잭션 둘이 락을 **서로 반대 순서로** 잡아야 생긴다. 트랜잭션이 길다고 데드락이 되는 것이 아니라 대기가 길어진다. 지금 코드에서 반납은 대여 → 기기 순으로 읽고 고치고, 위치 보고는 기기만 고친다. 둘 사이에 반대 순서가 있는지는 확인하지 않았다 (미검증). 긴 트랜잭션은 반대 순서가 있을 때 데드락이 날 창을 넓힌다. PostgreSQL은 `deadlock_timeout`(기본 1초) 뒤 순환을 찾아 한쪽을 실패시킨다
+- Phase 3에서 확인할 것: PG 지연을 흉내 낸 상태에서 동시 반납 20건 + 다른 API 호출 → Hikari 대기 지표(`hikaricp.connections.pending`), `pg_stat_activity`의 `idle in transaction` 수
+
 ### 새로 알게 된 것 / 아직 헷갈리는 것
 
 - `TransactionRunner`는 `TransactionTemplate`(프로그래밍 방식 트랜잭션)을 감싼 것이다. `@Transactional`은 프록시 기반이라 같은 클래스 안 호출(self-invocation)로는 구간을 나눌 수 없다. 함정: 호출하는 쪽에 `@Transactional`이 있으면 기본 전파 `REQUIRED` 때문에 바깥 트랜잭션에 합류해서 나눈 의미가 사라진다
 - Kotlin `companion object`는 static이 아니라 클래스에 하나 붙은 싱글턴 객체다. 접근 제한자를 안 쓰면 기본이 `public`이다 (Java는 package-private). `const val`만 바깥 클래스의 `static final` 필드가 되고, 나머지는 `Companion` 객체의 멤버다
+
+---
+
+## Phase 3
+
+### 진행 로그
+
+- 2026-12-06 **관측 기반 앞당김** (Phase 2 리뷰 1번 → 커넥션 풀 고갈 재현을 위해)
+  - 배경: 리뷰 1번 피드백의 "PG 호출을 DB 트랜잭션 안에 두면 커넥션 풀이 PG 응답을 기다리며 묶인다"는 아직 추정이다. 재현해서 Hikari·Tomcat·JVM·PostgreSQL 지표로 확인하려면 관측 기반이 먼저 있어야 한다. 이번 작업은 기반까지이고, 재현 실험은 다음 작업이다
+  - 추가한 것
+    - 앱: Actuator, `spring-boot-starter-opentelemetry`(Micrometer 지표·트레이스를 OTLP로), Logback `OpenTelemetryAppender`(`opentelemetry-logback-appender-1.0` 2.34.0-alpha, 로그를 OTLP로), `feign-micrometer`(PG 호출 지표·스팬)
+    - 설정: Hikari 풀 이름 `whik-main`, Tomcat MBean 레지스트리 켬(`tomcat.threads.*`), 지표 내보내기 주기 5초, `http.server.requests`·`http.client.requests`·`hikaricp.connections.acquire` 히스토그램, 샘플링 1.0(로컬·측정용). Actuator는 `health, info, metrics, threaddump`만 노출하고 `heapdump`는 노출하지 않는다 (힙에 복호화된 개인정보가 있다)
+    - 로컬 인프라(compose): `grafana/otel-lgtm:0.42.0`(수집기 + Prometheus + Tempo + Loki + Pyroscope + Grafana), `postgres-exporter v0.21.1`. 수집기 설정(`infra/observability/otelcol-config.yaml`)은 이미지 기본값에 postgres-exporter 1초 수집만 더했다
+    - 테스트: OTLP 내보내기를 끈다 (`management.otlp.metrics.export.enabled`, `management.tracing.export.otlp.enabled`, `management.logging.export.otlp.enabled`). Boot 4에서 `management.otlp.tracing.export.enabled`·`management.otlp.logging.export.enabled`는 deprecated(level error)라 새 키를 쓴다
+  - 도구 선택 (잠정, 정식 ADR은 나중에 [모니터링·진단 가이드 3장](04-observability-guide.md#3-도구-후보) 후보와 함께 쓴다)
+    - `grafana/otel-lgtm`: 지표·트레이스·로그·프로파일을 컨테이너 하나로 받고, 앱은 OTLP 하나로 내보낸다. Spring Boot가 compose의 이 이미지를 알아보고 OTLP 주소를 자동으로 잡는다
+    - Pinpoint를 고르지 않은 이유: pinpoint-docker 저장소가 2026-10-30 기준 archived, HBase·Pinot·Kafka 등 구성이 무겁고, 에이전트 지원 범위에 Spring Boot 4.2가 없다
+    - 국내 채용 공고 표본에서는 Prometheus + Grafana가 가장 자주 보였다 (표본과 수치는 ADR에서 정리)
+  - 연결 확인 (bootRun + curl로 트래픽을 만들고 각 백엔드 HTTP API로 조회)
+    - Prometheus: Hikari, Tomcat 스레드, HTTP 서버·클라이언트 히스토그램, JVM 메모리·GC·스레드 상태, postgres-exporter 지표가 들어온다. OTLP → Prometheus 변환에서 이름에 단위가 붙는다 (타이머는 `_milliseconds`, 카운터는 `_total`)
+    - Tempo: HTTP 서버 스팬(`http get /api/v1/...`), 스케줄러 스팬(`task paymentScheduler.reconcileUnknown` 등), Feign 클라이언트 스팬(`HTTP POST`, 서버 스팬의 자식)이 남는다. **SQL(JDBC) 스팬은 없다** (기본 계측에 없음). 필요해지면 그때 후보를 비교한다
+    - Loki: 앱 로그가 `service_name="whik-api"`로 들어오고, 요청 안에서 찍힌 로그에는 `trace_id`·`span_id`가 붙는다 (Tempo 트레이스와 같은 ID인 것을 확인). 기동 초반(SDK 연결 전) 로그도 들어온다
+    - Pyroscope: 프로파일러 에이전트를 붙이지 않아 비어 있다
+  - 대시보드에 쓸 지표 이름 (Prometheus 기준)
+    - 커넥션 풀: `hikaricp_connections_pending`, `hikaricp_connections_active`, `hikaricp_connections_idle`, `hikaricp_connections_max`, `hikaricp_connections_timeout_total`, `hikaricp_connections_acquire_milliseconds_bucket`, `hikaricp_connections_usage_milliseconds_bucket` (태그 `pool="whik-main"`)
+    - 요청 스레드: `tomcat_threads_busy`, `tomcat_threads_current`, `tomcat_threads_config_max` (태그 `name="http-nio-8080"`)
+    - API 지연: `http_server_requests_milliseconds_bucket` (태그 `uri`, `method`, `status`, `outcome`), PG 호출: `http_client_requests_milliseconds_bucket` (태그 `clientName`, `http_url`, `http_status_code`)
+    - JVM: `jvm_threads_states` (태그 `state`), `jvm_memory_used_bytes` (태그 `area`, `id`), `jvm_gc_pause_milliseconds_bucket`
+    - PostgreSQL: `pg_stat_activity_count` (태그 `state`, 앱 세션은 `application_name="whik-api"`), `pg_stat_activity_max_tx_duration`, `pg_locks_count` (태그 `mode`)
+  - **트러블슈팅** bootRun이 compose 파일을 찾지 못함
+    - 증상: `./gradlew :apps:api:bootRun`이 `No Docker Compose file found in directory ...\apps\api\.`로 기동 실패
+    - 원인: bootRun의 작업 디렉터리는 모듈 디렉터리(`apps/api`)이고, Spring Boot Docker Compose 지원은 작업 디렉터리에서 compose 파일을 찾는다. `compose.yaml`은 루트에 있다
+    - 해결: `tasks.bootRun`에서 `spring.docker.compose.file` 시스템 프로퍼티로 루트 `compose.yaml` 절대 경로를 넘긴다
+  - **트러블슈팅** PG 호출(OpenFeign)의 지표·스팬이 없음
+    - 증상: 카드 등록 완료로 PG를 호출해도 `http_client_requests_*`가 없고, 트레이스에 클라이언트 스팬이 없다
+    - 원인: Spring Cloud OpenFeign의 Micrometer 연결(`FeignClientsConfiguration.MicrometerConfiguration`)은 `feign-micrometer`가 클래스패스에 있어야 켜진다. `spring.cloud.openfeign.micrometer.enabled`(기본 true)만으로는 켜지지 않고, 스타터에 이 의존성이 없다
+    - 해결: `io.github.openfeign:feign-micrometer` 추가 (버전은 Spring Cloud BOM, 13.17). 토스 주소를 로컬 가짜 PG로 바꿔 확인: 지표가 생기고, 서버 스팬 아래 클라이언트 스팬이 남고, 가짜 PG가 받은 요청에 `traceparent` 헤더가 있다
+    - 확인한 것: `http_url` 태그와 스팬 속성은 값이 채워지기 전의 템플릿 URL(`MethodMetadata.template().url()`)이라 `/v1/billing/{billingKey}`의 빌링키가 들어가지 않는다 (feign-micrometer 바이트코드로 확인. 빌링 승인 경로를 실제로 호출해 보지는 않았다, 미검증)
+  - **트러블슈팅** Git Bash에서 실행하면 간헐적으로 기동 실패 (`Illegal base64 character 3a`)
+    - 증상: 같은 명령으로 처음에는 기동됐는데, 키를 새로 만들어 다시 띄우자 `blindIndexer` 빈 생성이 `Illegal base64 character 3a`로 실패
+    - 원인: `openssl rand -base64`가 `/`로 시작하는 값을 만들면 Git Bash(MSYS)가 Windows 프로그램에 넘기는 환경 변수를 경로로 보고 `C:/Program Files/Git/...`로 바꾼다. 콜론(0x3a)이 들어가 Base64 디코딩이 실패한다 (`WHIK_X=/abc node -e ...`로 재현)
+    - 해결: `MSYS2_ENV_CONV_EXCL=WHIK_`로 키 변수의 변환을 끄거나 PowerShell에서 실행한다. 코드 변경 없음
+  - **예상과 다른 것** 새 시계열의 첫 묶음은 `rate()`에 잡히지 않는다
+    - 재기동 직후 주변 조회를 30건 보내고 `histogram_quantile(0.99, ... rate(...[2m]))`를 조회하자 NaN이 나왔다. 30건을 더 보낸 뒤에야 값이 나왔고, `increase(...[3m])`는 약 36(외삽값)으로 두 번째 30건만 반영했다
+    - 원인 (추정): Micrometer OTLP 지표는 누적(cumulative)값이라, 시계열의 첫 샘플이 이미 30이면 Prometheus는 이것을 증가분으로 보지 않는다
+    - 측정 때 할 것: 측정 구간 전에 대상 API를 미리 호출(워밍업)해 시계열을 만들어 둔다
+  - 남은 일·미확인: SQL 스팬 계측(필요할 때 후보 비교), 프로파일러(Pyroscope) 연결, Grafana 대시보드, `pg_stat_statements`. 스케줄러 스팬이 5초마다 트레이스로 쌓여 검색 결과를 덮는다 (필요하면 샘플링에서 제외 검토). `application_name`은 compose 서비스 연결이 JDBC URL에 넣어 준 것이라 다른 환경에서는 따로 설정해야 한다
