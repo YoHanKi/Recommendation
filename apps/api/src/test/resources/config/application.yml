@@ -39,3 +39,17 @@ spring:
             read-timeout: 1000
           easypay:
             read-timeout: 1000
+# 테스트에서는 지표·트레이스·로그를 내보내지 않는다 (받을 수집기가 없다)
+management:
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  tracing:
+    export:
+      otlp:
+        enabled: false
+  logging:
+    export:
+      otlp:
+        enabled: false

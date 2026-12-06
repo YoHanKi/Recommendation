@@ -1,5 +1,5 @@
 # 로컬 개발 인프라. apps/api를 bootRun하면 Spring Boot가 자동으로 띄운다.
-# 처음에는 PostgreSQL만 쓴다. 다른 저장소(Redis 등)는 문제가 확인되고 비교를 거쳐 도입할 때 추가한다.
+# 저장소는 PostgreSQL만 쓴다. 다른 저장소(Redis 등)는 문제가 확인되고 비교를 거쳐 도입할 때 추가한다.
 services:
   postgres:
     image: postgres:18
@@ -9,3 +9,32 @@ services:
       POSTGRES_PASSWORD: whik
     ports:
       - "5432:5432"
+
+  # 관측 백엔드: OpenTelemetry 수집기 + Prometheus(지표) + Tempo(트레이스) + Loki(로그) + Pyroscope(프로파일) + Grafana.
+  # 개발·측정용 단일 이미지다 (운영용 아님). Spring Boot가 이 이미지를 알아보고 OTLP 주소를 자동으로 잡는다.
+  # Grafana http://localhost:3000 , Prometheus http://localhost:9090 , Tempo http://localhost:3200 , Pyroscope http://localhost:4040
+  lgtm:
+    image: grafana/otel-lgtm:0.42.0
+    environment:
+      # 로컬 전용: 로그인 없이 보고 캡처한다
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+    volumes:
+      - ./infra/observability/otelcol-config.yaml:/otel-lgtm/otelcol-config.yaml:ro
+    ports:
+      - "3000:3000"
+      - "3200:3200"
+      - "4040:4040"
+      - "4317:4317"
+      - "4318:4318"
+      - "9090:9090"
+
+  # PostgreSQL 상태 지표 (pg_stat_activity 상태별 세션 수, 락, 가장 긴 트랜잭션). lgtm의 수집기가 1초마다 가져간다
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.21.1
+    environment:
+      DATA_SOURCE_URI: postgres:5432/whik?sslmode=disable
+      DATA_SOURCE_USER: whik
+      DATA_SOURCE_PASS: whik
+    depends_on:
+      - postgres

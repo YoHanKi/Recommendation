@@ -18,6 +18,13 @@ dependencies {
     implementation("io.github.resilience4j:resilience4j-spring-boot4")
     // API 문서 (OpenAPI 3 + Swagger UI). 컨트롤러가 구현하는 XxxApiSpec 인터페이스에 문서 어노테이션을 둔다
     implementation(libs.springdoc.openapi.webmvc.ui)
+    // 관측: 지표·트레이스를 Micrometer로 만들고 OTLP로 내보낸다 (로컬에서는 compose의 grafana/otel-lgtm이 받는다)
+    implementation("org.springframework.boot:spring-boot-starter-actuator")
+    implementation("org.springframework.boot:spring-boot-starter-opentelemetry")
+    // 로그를 OTLP로 보내려면 Logback → OpenTelemetry 연결이 따로 필요하다 (Boot 스타터에 없음)
+    implementation(libs.opentelemetry.logback.appender)
+    // PG 호출(OpenFeign)의 http.client.requests 지표·클라이언트 스팬. 없으면 Spring Cloud OpenFeign이 계측을 켜지 않는다
+    implementation("io.github.openfeign:feign-micrometer")
     runtimeOnly("org.postgresql:postgresql")
 
     // bootRun 시 루트의 compose.yaml(PostgreSQL)을 자동으로 띄운다
@@ -32,6 +39,11 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testImplementation("org.awaitility:awaitility-kotlin")
     testImplementation(libs.wiremock.standalone)
+}
+
+// bootRun의 작업 디렉터리는 apps/api라서, 루트의 compose.yaml 위치를 알려준다
+tasks.bootRun {
+    systemProperty("spring.docker.compose.file", rootProject.file("compose.yaml").absolutePath)
 }
 
 // 측정 실험(EXP 문서용)은 일반 빌드에서 빼고 따로 돌린다: ./gradlew :apps:api:experiment

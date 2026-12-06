@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Spring Boot 기본 콘솔 로그에 OpenTelemetry 어펜더(→ 수집기 → Loki)를 더한다 -->
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+
+    <appender name="OTEL" class="io.opentelemetry.instrumentation.logback.appender.v1_0.OpenTelemetryAppender">
+        <!-- 기동 초반, SDK가 연결되기 전 로그를 이만큼 보관했다가 보낸다 -->
+        <numLogsCapturedBeforeOtelInstall>1000</numLogsCapturedBeforeOtelInstall>
+        <!-- 스레드 이름: 어느 풀(tomcat, task, scheduling)에서 찍힌 로그인지 구분한다 -->
+        <captureExperimentalAttributes>true</captureExperimentalAttributes>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="OTEL"/>
+    </root>
+</configuration>

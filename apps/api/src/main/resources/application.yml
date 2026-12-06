@@ -9,6 +9,10 @@ spring:
       ddl-auto: validate
   flyway:
     locations: classpath:db/migration
+  datasource:
+    hikari:
+      # 지표·로그의 pool 태그. 기본 이름(HikariPool-1)은 풀이 여럿이면 구분이 안 된다
+      pool-name: whik-main
   task:
     execution:
       # 반납 후 결제(@Async)가 PG 응답을 기다리는 중에 종료되면, 응답을 받을 때까지 기다린다 (PG 응답 대기 30초 + 여유)
@@ -29,6 +33,37 @@ spring:
             connect-timeout: 3000
             # KICC 문서 권장: 승인·취소 응답 대기 30초
             read-timeout: 30000
+
+server:
+  tomcat:
+    # tomcat.threads.* 지표(요청 스레드 사용 수)는 Tomcat MBean에서 읽는다. 끄면 지표가 나오지 않는다
+    mbeanregistry:
+      enabled: true
+
+# 관측: 지표·트레이스·로그를 OTLP로 내보낸다. 로컬에서는 compose의 grafana/otel-lgtm이 받고,
+# bootRun이 compose를 띄우면 Spring Boot가 수집기 주소를 자동으로 잡는다 (docker compose 서비스 연결)
+management:
+  endpoints:
+    web:
+      exposure:
+        # heapdump는 노출하지 않는다: 힙에는 복호화된 개인정보가 있다. 힙 덤프는 jcmd로 로컬에서만 (메모리 분석 가이드)
+        include: health, info, metrics, threaddump
+  otlp:
+    metrics:
+      export:
+        # 기본 1분은 30초짜리 현상을 놓친다. 측정할 때는 실험 설정에서 1초로 더 줄인다
+        step: 5s
+  metrics:
+    distribution:
+      # p99 같은 분위수를 백엔드에서 계산할 수 있게 히스토그램을 보낸다
+      percentiles-histogram:
+        http.server.requests: true
+        http.client.requests: true
+        hikaricp.connections.acquire: true
+  tracing:
+    sampling:
+      # 로컬·측정용. 운영은 트래픽에 맞춰 낮춘다 (기본 0.1)
+      probability: 1.0
 
 # API 문서: /swagger-ui.html, /v3/api-docs. 운영에서 노출할지는 배포 때 정한다
 springdoc:
