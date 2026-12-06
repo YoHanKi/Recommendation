@@ -1,0 +1,3 @@
+# 빌드 컨텍스트(저장소 루트)에서 실험 jar만 보낸다
+*
+!apps/api/build/experiment/whik-api-experiment.jar

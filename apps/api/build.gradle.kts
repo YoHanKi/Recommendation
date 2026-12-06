@@ -62,3 +62,25 @@ tasks.register<Test>("experiment") {
     useJUnitPlatform { includeTags("experiment") }
     outputs.upToDateWhen { false }
 }
+
+// 실험 앱 (EXP-02~): 서버 코드(main) + 실험 전용 코드(src/experiment)를 묶어 컨테이너에서 띄운다.
+// test 소스셋을 쓰지 않는 이유: 테스트 설정(config/application.yml의 테스트 키, PG 응답 대기 1초, 관측 내보내기 끔)과
+// JUnit·Testcontainers·WireMock이 실행 클래스패스에 같이 실려 실험 조건이 몰래 바뀐다.
+// 일반 build에는 들어가지 않는다. 만들기: ./gradlew :apps:api:experimentBootJar
+val experimentSourceSet =
+    sourceSets.create("experiment") {
+        compileClasspath += sourceSets.main.get().output
+        runtimeClasspath += sourceSets.main.get().output
+    }
+configurations[experimentSourceSet.implementationConfigurationName].extendsFrom(configurations.implementation.get())
+configurations[experimentSourceSet.runtimeOnlyConfigurationName].extendsFrom(configurations.runtimeOnly.get())
+
+tasks.register<org.springframework.boot.gradle.tasks.bundling.BootJar>("experimentBootJar") {
+    description = "실험 앱 실행 jar (infra/experiment/Dockerfile이 쓴다)"
+    group = "experiment"
+    mainClass = "com.whik.experiment.ExperimentApplicationKt"
+    classpath(experimentSourceSet.runtimeClasspath)
+    targetJavaVersion = JavaVersion.VERSION_25
+    destinationDirectory = layout.buildDirectory.dir("experiment")
+    archiveFileName = "whik-api-experiment.jar"
+}

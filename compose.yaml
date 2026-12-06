@@ -43,3 +43,69 @@ services:
       DATA_SOURCE_PASS: whik
     depends_on:
       - postgres
+
+  # ── 실험 전용 (profile: experiment) ─────────────────────────────────────────────
+  # bootRun과 `docker compose up`에서는 뜨지 않는다. experiments/exp02-pg-in-tx/run.sh가 조건마다 띄우고 내린다.
+
+  # 가짜 PG (토스페이먼츠 모양). 승인 지연은 매핑 파일 기본 25초, 실행 스크립트가 관리 API(/__admin)로 바꾼다
+  wiremock-pg:
+    image: wiremock/wiremock:3.13.2
+    profiles: ["experiment"]
+    command: ["--disable-banner", "--async-response-enabled=true", "--container-threads=200", "--no-request-journal"]
+    volumes:
+      - ./infra/experiment/wiremock:/home/wiremock:ro
+    ports:
+      - "8089:8080"
+
+  # 실험 앱 (서버 + 실험 전용 코드, infra/experiment/Dockerfile). 개발용 bootRun(8080)과 겹치지 않게 8081로 연다
+  # 자원: CPU 2개, 메모리 2GB로 고정한다 (작은 운영 인스턴스 한 대 가정. 2GB 미만이면 JVM이 G1 대신 SerialGC를 고르는 경계도 피한다)
+  api-exp:
+    build:
+      context: .
+      dockerfile: infra/experiment/Dockerfile
+    image: whik-api-exp:local
+    profiles: ["experiment"]
+    depends_on:
+      - postgres
+      - lgtm
+      - wiremock-pg
+    cpus: 2
+    mem_limit: 2g
+    environment:
+      # DB는 개발 DB(whik)와 분리한 whik_exp. 실행 스크립트가 조건마다 지우고 다시 만든다
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/whik_exp?ApplicationName=whik-api-exp
+      SPRING_DATASOURCE_USERNAME: whik
+      SPRING_DATASOURCE_PASSWORD: whik
+      # 컨테이너 안에서는 Boot의 docker compose 서비스 연결이 동작하지 않아 OTLP 주소를 직접 준다
+      MANAGEMENT_OTLP_METRICS_EXPORT_URL: http://lgtm:4318/v1/metrics
+      MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT: http://lgtm:4318/v1/traces
+      MANAGEMENT_OPENTELEMETRY_LOGGING_EXPORT_OTLP_ENDPOINT: http://lgtm:4318/v1/logs
+      # 실험 조건
+      WHIK_EXPERIMENT_VARIANT: ${EXP_VARIANT:-D}
+      SPRING_JPA_OPEN_IN_VIEW: ${EXP_OSIV:-false}
+      # 토스 주소를 가짜 PG로. 시크릿 키는 가짜 값
+      WHIK_PG_TOSS_BASEURL: http://wiremock-pg:8080
+      WHIK_PG_TOSS_SECRET_KEY: test_sk_experiment
+      # 개인정보 암호화 키: 실행 스크립트가 실행마다 버리는 키를 만들어 넘긴다 (저장소에 두지 않는다)
+      WHIK_CRYPTO_KEY_V1: ${WHIK_CRYPTO_KEY_V1:-}
+      WHIK_CRYPTO_BLIND_INDEX_KEY: ${WHIK_CRYPTO_BLIND_INDEX_KEY:-}
+      # 그 밖의 Spring 설정을 덮을 때 (예: 서킷 브레이커 값). JSON
+      SPRING_APPLICATION_JSON: ${EXP_SPRING_JSON:-{}}
+      # Pyroscope 에이전트: 벽시계(wall) 프로파일 = 스레드가 CPU를 쓰든 기다리든 시간을 센다. 락 대기(10ms 이상)도 함께
+      PYROSCOPE_APPLICATION_NAME: whik-api-exp
+      PYROSCOPE_SERVER_ADDRESS: http://lgtm:4040
+      PYROSCOPE_PROFILER_EVENT: wall
+      PYROSCOPE_PROFILER_LOCK: 10ms
+      PYROSCOPE_FORMAT: jfr
+      PYROSCOPE_UPLOAD_INTERVAL: 10s
+      PYROSCOPE_LABELS: variant=${EXP_VARIANT:-D},osiv=${EXP_OSIV:-false},run=${EXP_RUN_ID:-manual}
+    ports:
+      - "8081:8080"
+
+  # 부하 생성 (k6). 스크립트와 결과는 experiments/ 아래
+  k6:
+    image: grafana/k6:1.8.3
+    profiles: ["experiment"]
+    volumes:
+      - ./experiments:/experiments
+    working_dir: /experiments

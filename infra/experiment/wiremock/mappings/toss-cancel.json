@@ -1,0 +1,10 @@
+{
+  "name": "토스 취소 (망취소·환불). 요청 금액만큼 취소됐다고 답한다. 전액 취소(cancelAmount 없음)의 금액은 흉내 내지 않는다 (EXP-02는 취소를 쓰지 않음)",
+  "request": { "method": "POST", "urlPathPattern": "/v1/payments/[^/]+/cancel" },
+  "response": {
+    "status": 200,
+    "headers": { "Content-Type": "application/json" },
+    "body": "{\"paymentKey\":\"{{request.pathSegments.[2]}}\",\"orderId\":\"exp-cancel\",\"status\":\"CANCELED\",\"totalAmount\":0,\"balanceAmount\":0,\"cancels\":[{\"cancelAmount\":{{jsonPath request.body '$.cancelAmount' default='0'}},\"transactionKey\":\"tx_exp\"}]}",
+    "transformers": ["response-template"]
+  }
+}

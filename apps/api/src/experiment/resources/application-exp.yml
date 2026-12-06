@@ -1,0 +1,32 @@
+# 실험 앱 기본값 (exp 프로필, 실험 jar에만 들어간다). compose.yaml의 api-exp 환경변수가 이 값을 덮는다.
+spring:
+  application:
+    # 지표(job)·트레이스·로그(service_name)에서 bootRun으로 띄운 개발 앱(whik-api)과 구분한다
+    name: whik-api-exp
+  datasource:
+    hikari:
+      # 실험 조건으로 고정해 둔다 (둘 다 HikariCP 기본값과 같다)
+      maximum-pool-size: 10
+      connection-timeout: 30000
+
+management:
+  otlp:
+    metrics:
+      export:
+        # 25~30초짜리 현상을 보려고 1초마다 내보낸다 (서버 기본 5초)
+        step: 1s
+  metrics:
+    distribution:
+      # 히스토그램 버킷의 상한. 기본값(30초)이면 30초 넘게 걸린 요청의 분위수가 30초로 잘린다 (스모크 실행에서 반납 50초가 p99 30초로 보였다)
+      maximum-expected-value:
+        http.server.requests: 120s
+        http.client.requests: 60s
+        hikaricp.connections.acquire: 60s
+        hikaricp.connections.usage: 120s
+      percentiles-histogram:
+        hikaricp.connections.usage: true
+
+whik:
+  experiment:
+    # EXP-02 반납 흐름 조건: A | B | C | D (ReturnVariant)
+    variant: D

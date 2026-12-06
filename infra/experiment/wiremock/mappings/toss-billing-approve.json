@@ -1,0 +1,13 @@
+{
+  "id": "e0b2a0f2-0000-4000-8000-000000000002",
+  "name": "토스 빌링 승인. 지연 기본 25초 (Feign 응답 대기 30초보다 짧게). 실행 스크립트가 같은 경로에 더 높은 우선순위 스텁을 올려 지연을 바꾼다",
+  "priority": 5,
+  "request": { "method": "POST", "urlPathPattern": "/v1/billing/[^/]+" },
+  "response": {
+    "status": 200,
+    "fixedDelayMilliseconds": 25000,
+    "headers": { "Content-Type": "application/json" },
+    "body": "{\"paymentKey\":\"pk_exp_{{randomValue length=20 type='ALPHANUMERIC'}}\",\"orderId\":\"{{jsonPath request.body '$.orderId'}}\",\"status\":\"DONE\",\"totalAmount\":{{jsonPath request.body '$.amount'}},\"balanceAmount\":{{jsonPath request.body '$.amount'}} }",
+    "transformers": ["response-template"]
+  }
+}

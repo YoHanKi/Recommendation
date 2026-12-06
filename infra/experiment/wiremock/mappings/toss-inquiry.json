@@ -1,0 +1,9 @@
+{
+  "name": "토스 주문 조회 (결과 모름 대사). 가짜 PG는 상태를 저장하지 않아 항상 '없음'으로 답한다: 응답 시간 초과 뒤 대사 결과는 실제 PG와 다르다",
+  "request": { "method": "GET", "urlPathPattern": "/v1/payments/orders/[^/]+" },
+  "response": {
+    "status": 404,
+    "headers": { "Content-Type": "application/json" },
+    "jsonBody": { "code": "NOT_FOUND_PAYMENT", "message": "존재하지 않는 결제 정보 입니다." }
+  }
+}

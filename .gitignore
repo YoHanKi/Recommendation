@@ -23,3 +23,9 @@ build/
 *.hprof
 *.jfr
 gc*.log
+
+# 실험 원시 결과 (k6 요청별 기록, DB 스냅숏, 스레드 덤프). 요약만 EXP 문서에 옮긴다
+experiments/*/runs/
+
+# Node (캡처 도구)
+node_modules/

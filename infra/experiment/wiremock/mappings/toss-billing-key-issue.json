@@ -1,0 +1,15 @@
+{
+  "name": "토스 빌링키 발급 (카드 등록 완료). 빌링키는 구매자 키로 만든 가짜 값",
+  "request": { "method": "POST", "urlPath": "/v1/billing/authorizations/issue" },
+  "response": {
+    "status": 200,
+    "headers": { "Content-Type": "application/json" },
+    "jsonBody": {
+      "billingKey": "bk_exp_{{jsonPath request.body '$.customerKey'}}",
+      "customerKey": "{{jsonPath request.body '$.customerKey'}}",
+      "cardCompany": "실험카드",
+      "cardNumber": "000000******0000"
+    },
+    "transformers": ["response-template"]
+  }
+}
