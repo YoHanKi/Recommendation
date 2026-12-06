@@ -5,7 +5,7 @@
 //   N (20)           동시 반납 수
 //   RETURN_AT (30s)  반납을 보내는 시각 (시작 기준)
 //   DURATION (150s)  배경 트래픽 전체 길이
-//   PRE_VUS (50)     시나리오마다 미리 만들어 둘 VU. 응답이 막혀도 도착률을 지키려면 VU가 더 필요하다
+//   PRE_VUS (1000)   시나리오마다 미리 만들어 둘 VU. 응답이 막혀도 도착률을 지키려면 VU가 더 필요하다
 //                    (20rps × 40초 대기 ≈ 800). k6가 도중에 VU를 만들다 못 따라가면 dropped_iterations가 생긴다
 //   MAX_VUS (1500)   시나리오마다 늘어날 수 있는 VU 상한
 import http from 'k6/http';
@@ -18,7 +18,7 @@ const NEARBY_RPS = parseInt(__ENV.NEARBY_RPS || '20', 10);
 const REPORT_RPS = parseInt(__ENV.REPORT_RPS || '20', 10);
 const RETURN_AT = __ENV.RETURN_AT || '30s';
 const DURATION = __ENV.DURATION || '150s';
-const PRE_VUS = parseInt(__ENV.PRE_VUS || '50', 10);
+const PRE_VUS = parseInt(__ENV.PRE_VUS || '1000', 10);
 const MAX_VUS = parseInt(__ENV.MAX_VUS || '1500', 10);
 
 if (seed.rentals.length < N) throw new Error(`시드 대여 ${seed.rentals.length}건 < N=${N}`);

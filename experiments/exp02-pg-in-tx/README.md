@@ -11,10 +11,11 @@
 | **A** | 바깥 `@Transactional` 하나에 반납 + 결제. 결제 서비스의 구간 트랜잭션(`TransactionRunner`, 전파 REQUIRED)이 합류해 PG 호출이 트랜잭션 안에 들어간다 | `InTransactionReturn` |
 | **B** | 반납 커밋 → 같은 요청 스레드에서 결제 (구간별 트랜잭션, PG 호출은 트랜잭션 밖) | `SplitTransactionReturn` |
 | **C** | `@TransactionalEventListener(AFTER_COMMIT)` 리스너가 `@Async` 없이 결제 | `SyncAfterCommitPaymentListener` |
+| **C-NS** | C와 같고, 결제 호출만 `PROPAGATION_NOT_SUPPORTED`로 감싸 끝난 반납 트랜잭션을 보류(suspend)한다. 결제 서비스의 구간이 각자 새 트랜잭션을 연다 | `SuspendingAfterCommitPaymentListener` |
 | **D** | 운영 코드 그대로 (`RentalPaymentHandler`: `@Async` + AFTER_COMMIT) | 운영 반납 서비스 |
 | **B-OSIV** | B + `spring.jpa.open-in-view=true` | B와 같음 |
 
-- **C는 스모크 실행에서 결제를 하지 못했다**: 리스너가 커밋 뒤 afterCompletion 단계에서 돌아 `TransactionRunner`(REQUIRED)가 끝난 트랜잭션에 참여하고, 결제를 찾지 못해(`PAYMENT_NOT_FOUND`) 예외가 로그로만 남는다. 반납은 PG를 기다리지 않고 바로 끝난다. 커넥션 점유를 재려면 조건을 바꿔야 한다 ([study-log Phase 3](../../docs/study-log.md#phase-3)).
+- **C는 스모크 실행에서 결제를 하지 못했다**: 리스너가 커밋 뒤 afterCompletion 단계에서 돌아 `TransactionRunner`(REQUIRED)가 끝난 트랜잭션에 참여하고, 결제를 찾지 못해(`PAYMENT_NOT_FOUND`) 예외가 로그로만 남는다. 반납은 PG를 기다리지 않고 바로 끝난다 ([study-log Phase 3](../../docs/study-log.md#phase-3)). 그래서 커넥션 점유를 재는 조건 C-NS를 더했다. Spring 문서는 이 자리에서 `REQUIRES_NEW`를 권하지만, 결제 호출 전체를 `REQUIRES_NEW`로 감싸면 PG 호출이 새 트랜잭션 안에 들어가 A와 같아지므로 `NOT_SUPPORTED`를 쓴다.
 - 실험 코드는 `apps/api/src/experiment/`(별도 소스셋)에 있고 실험 jar(`./gradlew :apps:api:experimentBootJar`)에만 들어간다. 서버 jar와 `./gradlew build`에는 영향이 없다.
 - A·B·C에서는 운영 처리기(`RentalPaymentHandler`) 빈을 빼서 결제가 두 번 돌지 않게 한다 (`PgInTxExperimentConfig`).
 - 반납 입구는 조건과 상관없이 `POST /experiments/rentals/{rentalId}/return` 하나다 (본문·`X-Member-Id` 헤더는 운영 반납 API와 같다).
@@ -50,6 +51,7 @@ Docker Desktop이 켜져 있어야 한다. Git Bash에서 실행한다 (스크�
 experiments/exp02-pg-in-tx/run.sh A          # 처음 한 번은 jar·이미지를 빌드한다
 SKIP_BUILD=1 experiments/exp02-pg-in-tx/run.sh B
 SKIP_BUILD=1 experiments/exp02-pg-in-tx/run.sh C
+SKIP_BUILD=1 experiments/exp02-pg-in-tx/run.sh C-NS
 SKIP_BUILD=1 experiments/exp02-pg-in-tx/run.sh D
 SKIP_BUILD=1 experiments/exp02-pg-in-tx/run.sh B-OSIV
 SKIP_BUILD=1 PG_DELAY_MS=35000 experiments/exp02-pg-in-tx/run.sh A   # PG 응답 시간 초과(Feign 30초)
@@ -69,7 +71,7 @@ STOP_AFTER=1 SKIP_BUILD=1 experiments/exp02-pg-in-tx/run.sh D        # 끝나고
 | `PG_DELAY_MS` | 25000 | 가짜 PG 승인 지연. Feign 응답 대기는 30초 |
 | `NEARBY_RPS`, `REPORT_RPS` | 20, 20 | 배경 트래픽 (일정 도착률) |
 | `RETURN_AT`, `DURATION` | 30, 150 | 반납을 보내는 시각(초), 배경 트래픽 길이(초) |
-| `PRE_VUS`, `MAX_VUS` | 50, 1500 | k6 시나리오별 미리 만들 VU, 상한. 응답이 막히면 VU가 모자라 `dropped_iterations`가 생긴다 (아래 주의) |
+| `PRE_VUS`, `MAX_VUS` | 1000, 1500 | k6 시나리오별 미리 만들 VU, 상한. 응답이 막히면 VU가 모자라 `dropped_iterations`가 생긴다 (아래 주의) |
 | `CB` | on | `off`면 toss-payments 서킷 창을 1000건으로 늘려 사실상 열리지 않게 한다 |
 | `SKIP_BUILD`, `STOP_AFTER` | 0, 0 | 빌드 건너뛰기, 끝나고 실험 컨테이너 내리기 |
 
@@ -82,11 +84,22 @@ STOP_AFTER=1 SKIP_BUILD=1 experiments/exp02-pg-in-tx/run.sh D        # 끝나고
 | `k6-requests.csv.gz` | 요청별 기록 (지표 이름, 완료 시각(초), 값, status, scenario, api 태그) |
 | `pg_stat_activity.csv` | 1초마다 실험 DB 세션 (state, xact_start, 트랜잭션 나이, wait_event, 쿼리 앞 160자) |
 | `pg_locks.csv`, `relations.csv` | 1초마다 락 (relation은 oid, 이름은 relations.csv로 맞춘다) |
-| `threaddump-return+{5,20,35}s.txt` | 반납 후 5·20·35초 스레드 덤프 (actuator, 텍스트) |
+| `threaddump-return+{5,20,35}s.txt` | 반납 후 5·20·35초 스레드 덤프 (`jcmd Thread.print -l`, 텍스트. 요청·완료 시각은 `run.log`) |
+| `docker-stats.csv` | 본 부하 동안 컨테이너(k6, api-exp, postgres, lgtm) CPU·메모리 (부하 생성기가 병목이 아닌지 확인) |
 | `db-after.txt` | 끝난 뒤 결제·대여·PG 요청 기록 상태 분포 |
 | `run.log`, `seed.json` | 진행 기록, 시드 ID |
+| `analysis.json` | `analyze.mjs`가 뽑은 요약 (아래 요약) |
 
 원시 결과는 커밋하지 않는다. EXP 문서에는 요약 표와 이 경로만 남긴다.
+
+### 요약
+
+```bash
+node experiments/exp02-pg-in-tx/analyze.mjs experiments/exp02-pg-in-tx/runs/<run>...   # Prometheus(9090)가 떠 있어야 한다
+```
+
+실행마다 k6 지연·실패, Prometheus(Hikari·Tomcat·서버 지연·실행기·서킷), `pg_stat_activity` 스냅숏, 스레드 덤프 분류, 끝난 뒤 DB 상태를 뽑아
+`runs/<run>/analysis.json`과 `results/runs.csv`(실행마다 한 줄, 커밋)에 쓴다. 조건별 중앙값·범위는 `results/summary.md`.
 
 ## 관측
 
@@ -109,7 +122,8 @@ node capture.mjs ../../experiments/exp02-pg-in-tx/shots.json \
 
 - **서킷 브레이커**: toss-payments 서킷(느린 호출 10초 이상 80%, 최소 10건, 창 20건)은 운영 설정 그대로다. 25초 지연이면 실행 중에 열릴 수 있고, 열린 뒤의 결제는 PG에 가지 않는다(`NOT_SENT`). 대시보드 15·16번 패널과 `db-after.txt`로 확인하고, 조건 비교에서 이 차이를 함께 적는다. 막고 싶으면 `CB=off`.
 - **결제 안전망 배치는 켜져 있다** (운영과 같게): 누락 결제 스캔(1분), 결과 모름 대사(1분). 가짜 PG의 주문 조회는 항상 "없음"(404)으로 답하므로, 응답 시간 초과(`PG_DELAY_MS=35000`) 뒤 대사 결과는 실제 PG와 다르다.
-- **k6 `dropped_iterations`**: 응답이 막히면 일정 도착률을 지키려고 VU가 더 필요하다. k6가 도중에 VU를 만들다 못 따라가면 요청을 보내지 못하고 `dropped_iterations`로 센다 (보낸 부하가 줄어든 것). 조건끼리 같은 부하를 비교하려면 `PRE_VUS`를 늘린다 (20rps × 40초 ≈ 800).
+- **k6 `dropped_iterations`**: 응답이 막히면 일정 도착률을 지키려고 VU가 더 필요하다. k6가 도중에 VU를 만들다 못 따라가면 요청을 보내지 못하고 `dropped_iterations`로 센다 (보낸 부하가 줄어든 것). 조건끼리 같은 부하를 비교하려면 `PRE_VUS`를 늘린다 (20rps × 45초 ≈ 900). 기본값을 50에서 1000으로 올렸다: A 시험 실행에서 `dropped_iterations` 0, VU 최대 1,811, k6 컨테이너 메모리 최대 약 536MiB·CPU 대부분 10% 아래.
 - **시각**: k6 요청 기록의 시각은 초 단위·응답 완료 시각이다. `returnAtMs`는 k6 첫 요청 시각 + `RETURN_AT`으로 보정한 값이라 ±1초 오차가 있다. 스레드 덤프 시각은 `run.log`에 있다.
+- **스레드 덤프는 jcmd로**: actuator `/actuator/threaddump`는 같은 Tomcat 요청 스레드에서 돈다. A처럼 200개가 다 막히면 덤프 요청도 줄을 서서, 시험 실행에서 +20초 덤프가 반납 후 51.8초에 찍혔다. 관리 엔드포인트도 장애 때 같이 막힌다는 뜻이다
 - **새 시계열과 rate()**: lgtm의 Prometheus는 `created-timestamp-zero-ingestion`을 켜 두어 오류 응답처럼 실행 중에 처음 생긴 시계열도 `increase()`에 잡힌다. 그래도 워밍업으로 대상 시계열을 미리 만든다.
 - Hikari 풀(10개, 획득 대기 30초)은 `application-exp.yml`에 실험 조건으로 고정했다.

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # EXP-02 한 조건 실행: 데이터 초기화 → 실험 앱 재기동(조건 반영) → 시드 → 워밍업 → 본 부하(k6) + 1초 간격 DB 스냅숏 + 스레드 덤프.
 #
-#   experiments/exp02-pg-in-tx/run.sh <A|B|C|D|B-OSIV>
+#   experiments/exp02-pg-in-tx/run.sh <A|B|C|C-NS|D|B-OSIV>
 #
 # 환경변수로 바꾸는 값 (기본값):
 #   N=20 WARMUP_RETURNS=2 EXTRA_DEVICES=50     시드 규모 (동시 반납 수, 워밍업 반납 수, 대여와 상관없는 기기 수)
 #   PG_DELAY_MS=25000                          가짜 PG 승인 지연 (Feign 응답 대기 30초. 35000이면 시간 초과)
 #   NEARBY_RPS=20 REPORT_RPS=20                배경 트래픽
-#   PRE_VUS=50 MAX_VUS=1500                    k6 시나리오별로 미리 만들 VU, 상한 (k6/load.js 주석 참고)
+#   PRE_VUS=1000 MAX_VUS=1500                   k6 시나리오별로 미리 만들 VU, 상한 (k6/load.js 주석 참고)
 #   RETURN_AT=30 DURATION=150                  반납을 보내는 시각(초), 배경 트래픽 길이(초)
 #   CB=on                                      서킷 브레이커: on(운영 설정 그대로) | off(창 1000건으로 늘려 사실상 열리지 않게)
 #   SKIP_BUILD=0                               1이면 jar·이미지 빌드를 건너뛴다 (같은 커밋으로 조건만 바꿔 돌릴 때)
@@ -21,10 +21,11 @@ export MSYS_NO_PATHCONV=1
 export MSYS2_ARG_CONV_EXCL='*'
 export MSYS2_ENV_CONV_EXCL='WHIK_;EXP_'
 
-CONDITION="${1:?조건을 주세요: A | B | C | D | B-OSIV}"
+CONDITION="${1:?조건을 주세요: A | B | C | C-NS | D | B-OSIV}"
 CONDITION="${CONDITION/+/-}"
 case "$CONDITION" in
   A | B | C | D) VARIANT="$CONDITION"; OSIV=false ;;
+  C-NS) VARIANT=C_NS; OSIV=false ;;
   B-OSIV) VARIANT=B; OSIV=true ;;
   *) echo "알 수 없는 조건: $CONDITION" >&2; exit 2 ;;
 esac
@@ -35,7 +36,7 @@ EXTRA_DEVICES="${EXTRA_DEVICES:-50}"
 PG_DELAY_MS="${PG_DELAY_MS:-25000}"
 NEARBY_RPS="${NEARBY_RPS:-20}"
 REPORT_RPS="${REPORT_RPS:-20}"
-PRE_VUS="${PRE_VUS:-50}"
+PRE_VUS="${PRE_VUS:-1000}"
 MAX_VUS="${MAX_VUS:-1500}"
 RETURN_AT="${RETURN_AT:-30}"
 DURATION="${DURATION:-150}"
@@ -151,12 +152,26 @@ sample_loop "$RUN_DIR/pg_stat_activity.csv" "$ACTIVITY_SQL" &
 SAMPLER1=$!
 sample_loop "$RUN_DIR/pg_locks.csv" "$LOCKS_SQL" &
 SAMPLER2=$!
+# 부하 생성기(k6)가 병목이 아닌지 보려고 컨테이너 CPU·메모리도 남긴다 (docker stats 한 번에 1~2초 걸린다)
+stats_loop() {
+  echo "sampled_at,container,cpu_percent,mem_usage" >"$RUN_DIR/docker-stats.csv"
+  local end=$(( $(date +%s) + SAMPLE_SECS ))
+  while [ "$(date +%s)" -lt "$end" ]; do
+    docker stats --no-stream --format "{{.Name}},{{.CPUPerc}},{{.MemUsage}}" | grep -E "k6|api-exp|postgres-1|lgtm" | sed "s/^/$(iso),/" >>"$RUN_DIR/docker-stats.csv" || true
+  done
+}
+stats_loop &
+SAMPLER3=$!
 
 # 9. 스레드 덤프: 반납 후 5초, 20초, 35초
+# actuator(/actuator/threaddump)는 쓰지 않는다. 요청 스레드 200개가 모두 막히면 덤프 요청도 같은 Tomcat 큐에서 기다려
+# 늦게 찍힌다 (A 조건 시험 실행에서 +20초 덤프가 52초에 찍혔다). jcmd는 JVM에 직접 붙으므로 HTTP와 상관없다
+API_CONTAINER="$(dce ps -q api-exp)"
 thread_dump() { # $1 = 반납 기준 초
   sleep $((RETURN_AT + $1))
-  curl -s -H 'Accept: text/plain' "$API/actuator/threaddump" >"$RUN_DIR/threaddump-return+${1}s.txt"
-  echo "$(iso) threaddump return+${1}s" >>"$RUN_DIR/run.log"
+  echo "$(iso) threaddump return+${1}s 요청" >>"$RUN_DIR/run.log"
+  docker exec "$API_CONTAINER" jcmd 1 Thread.print -l >"$RUN_DIR/threaddump-return+${1}s.txt" 2>/dev/null
+  echo "$(iso) threaddump return+${1}s 완료" >>"$RUN_DIR/run.log"
 }
 for t in 5 20 35; do thread_dump "$t" & done
 
@@ -173,7 +188,7 @@ k6 run -q --summary-export "$K6_RUN_DIR/k6-summary.json" --out "csv=$K6_RUN_DIR/
 set -e
 END_ISO="$(iso)"; END_MS="$(now_ms)"
 log "본 부하 끝"
-wait "$SAMPLER1" "$SAMPLER2" 2>/dev/null || true
+wait "$SAMPLER1" "$SAMPLER2" "$SAMPLER3" 2>/dev/null || true
 wait
 
 # 11. 끝난 뒤 상태: 결제·대여 상태 분포, 관계 이름표(pg_locks.relation → 이름)

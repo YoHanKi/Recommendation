@@ -14,6 +14,9 @@ enum class ReturnVariant {
     /** 반납 트랜잭션의 AFTER_COMMIT 이벤트 리스너가 @Async 없이 같은 스레드에서 결제를 부른다 */
     C,
 
+    /** C에서 결제 호출만 PROPAGATION_NOT_SUPPORTED로 감싸 끝난 반납 트랜잭션을 보류한다 (조건 이름 C-NS) */
+    C_NS,
+
     /** 현재 운영 코드 그대로: RentalPaymentHandler(@Async + AFTER_COMMIT). 반납 응답은 PG를 기다리지 않는다 */
     D,
 }

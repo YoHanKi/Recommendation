@@ -28,5 +28,5 @@ management:
 
 whik:
   experiment:
-    # EXP-02 반납 흐름 조건: A | B | C | D (ReturnVariant)
+    # EXP-02 반납 흐름 조건: A | B | C | C_NS | D (ReturnVariant)
     variant: D

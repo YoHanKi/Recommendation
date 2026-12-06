@@ -11,8 +11,9 @@ import org.springframework.transaction.event.TransactionalEventListener
  * 조건 C: 운영 처리기(RentalPaymentHandler)에서 @Async만 뺀 것. 반납 트랜잭션이 커밋된 뒤 같은 요청 스레드에서 결제를 부른다.
  *
  * Spring 문서(TransactionSynchronization#afterCommit)는 이 시점에 "트랜잭션 자원이 아직 활성 상태일 수 있다"고 경고한다.
- * 커밋은 끝났지만 EntityManager와 커넥션이 아직 스레드에 묶여 있다면, PG 응답을 기다리는 동안 커넥션을 쥐고 있게 된다.
- * 실제로 그런지가 이 조건에서 재려는 것이다 (미검증).
+ * 실제로 리스너는 커밋 뒤 afterCompletion 단계(자원 정리 전)에서 돌고, 결제 서비스의 구간 트랜잭션(REQUIRED)이 이미 끝난
+ * 반납 트랜잭션에 합류한다. 그 결과 결제가 저장되지 않고 예외는 로그로만 남는다 (EXP-02 문서 참고).
+ * 결제 호출을 PROPAGATION_NOT_SUPPORTED로 감싼 조건은 C-NS([SuspendingAfterCommitPaymentListener]).
  */
 @Component
 @ConditionalOnProperty(name = [PgInTxExperimentConfig.VARIANT_PROPERTY], havingValue = "C")
