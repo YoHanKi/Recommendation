@@ -265,3 +265,49 @@
     - 원인 (추정): Micrometer OTLP 지표는 누적(cumulative)값이라, 시계열의 첫 샘플이 이미 30이면 Prometheus는 이것을 증가분으로 보지 않는다
     - 측정 때 할 것: 측정 구간 전에 대상 API를 미리 호출(워밍업)해 시계열을 만들어 둔다
   - 남은 일·미확인: SQL 스팬 계측(필요할 때 후보 비교), 프로파일러(Pyroscope) 연결, Grafana 대시보드, `pg_stat_statements`. 스케줄러 스팬이 5초마다 트레이스로 쌓여 검색 결과를 덮는다 (필요하면 샘플링에서 제외 검토). `application_name`은 compose 서비스 연결이 JDBC URL에 넣어 준 것이라 다른 환경에서는 따로 설정해야 한다
+
+- 2026-12-06 **EXP-02 실험 도구** (PG 호출과 DB 트랜잭션 → 커넥션 풀 고갈 재현 준비. 공식 측정·결론은 EXP-02 문서에서)
+  - 만든 것
+    - SQL 스팬 (서버 코드, 운영 관측): `datasource-micrometer-spring-boot` 2.3.1. 반납 트레이스에 `connection`(커넥션을 요청한 때부터 돌려줄 때까지, `acquired` 이벤트가 실제로 받은 시각), `query`, `result-set`, `generated-keys` 스팬이 HTTP 서버 스팬·Feign 스팬과 같은 트레이스에 남는다
+    - 실험 앱: `apps/api/src/experiment`(별도 소스셋) + `experimentBootJar` → `infra/experiment/Dockerfile`(eclipse-temurin 25 JDK + Pyroscope 자바 에이전트 2.9.2) → compose 서비스 `api-exp`(profile `experiment`, CPU 2 / 메모리 2GB, 포트 8081, DB `whik_exp`)
+    - 조건 A·B·C·D·B-OSIV를 기동 설정(`whik.experiment.variant`, `spring.jpa.open-in-view`)으로 고르고, 반납 입구는 `POST /experiments/rentals/{rentalId}/return` 하나. A·B·C에서는 운영 처리기(`RentalPaymentHandler`) 빈을 빈 정의 단계에서 지운다
+    - 가짜 PG: `wiremock/wiremock:3.13.2` + 토스 모양 매핑(빌링키 발급, 빌링 승인, 취소, 주문 조회). 승인 지연은 실행 스크립트가 관리 API로 우선순위 높은 스텁을 올려 바꾼다 (기본 25초)
+    - 부하: k6(`grafana/k6:1.8.3`) 시드(운영 API로 가입 → 면허 → 카드 → 기기 → 대여 → 잠금 해제 응답) → 워밍업(PG 지연 0) → 본 부하(주변 조회 20rps + 위치 보고 20rps, 30초에 반납 20건 동시)
+    - 실행 스크립트 `experiments/exp02-pg-in-tx/run.sh <조건>`: DB 초기화, 앱 재기동, 시드, 워밍업, 본 부하, 1초 간격 `pg_stat_activity`·`pg_locks` 스냅숏, 반납 후 5·20·35초 스레드 덤프, 끝난 뒤 결제 상태, `meta.json`(커밋·파라미터·시각)
+    - 대시보드 `EXP-02 커넥션 풀 고갈`(uid `exp02-pool`, 패널 17개)과 캡처 도구 `tools/capture/capture.mjs`(Playwright 1.65.2, 시간 구간·요소·좌표에 빨간 상자)
+  - 결정과 이유
+    - **SQL 스팬은 datasource-micrometer**: 앱의 다른 계측(HTTP, Feign)이 Micrometer Observation이라 같은 트레이스·같은 설정 체계로 묶인다. 커넥션 획득 대기 + 보유 시간을 `connection` 스팬 하나로 볼 수 있다 (이번 실험의 핵심). 2.x가 Spring Boot 4.x 라인이고(README 호환표, 2.3.1은 Boot 4.1.2로 빌드), 4.2.0에서 기동·스팬을 확인했다. OpenTelemetry JDBC 라이브러리 계측(`opentelemetry-jdbc` 2.34.0-alpha)은 비교하지 않았다 (사용자 승인 후보가 먼저 동작해서). 관측 도구 ADR에서 함께 정리한다
+    - **바인드 값은 남기지 않는다**: `jdbc.datasource-proxy.include-parameter-values=false`(기본값, 명시). 가입·면허·카드 등록 트레이스를 열어 보니 속성은 `jdbc.query[0]`(`insert into identity_verifications (...) values (?,?,...)`처럼 자리표시자), `jdbc.row-count`, `jdbc.row-affected`, `jdbc.generated-keys`(ID)뿐이고 `jdbc.params`는 없다
+    - **실험 코드는 test가 아니라 별도 소스셋**: test 실행 클래스패스에는 `config/application.yml`(테스트 키, PG 응답 대기 1초, OTLP 내보내기 끔, 배치 끔)과 JUnit·Testcontainers·WireMock이 같이 실린다. 실험 jar에 그대로 들어가면 실험 조건이 몰래 바뀐다. 별도 소스셋은 main 출력과 main 의존성만 물려받고, `./gradlew build`에는 들어가지 않는다 (실행 스크립트가 매번 빌드하므로 깨지면 그때 드러난다)
+    - **CPU 2 / 메모리 2GB**: 작은 운영 인스턴스 한 대 가정. 메모리 1792MB 미만이면 JVM이 G1 대신 SerialGC를 고르므로 그 경계를 피하고, `-XX:+UseG1GC`로 고정했다. 힙은 `MaxRAMPercentage=75`
+    - **실험 DB 분리(`whik_exp`)**: 조건마다 DB를 지우고 다시 만들어 시작 상태를 같게 한다. 개발 DB(`whik`)는 건드리지 않는다. postgres-exporter는 클러스터 전체 세션을 `datname`으로 나눠 주므로 대시보드는 `datname="whik_exp"`로 거른다
+    - **시드는 운영 API로**: 카드 등록이 가짜 PG 빌링키 발급을 거치고, 대여는 잠금 해제 응답까지 흉내 낸다 (테스트의 `ApiTestSupport`와 같은 흐름). 개인정보는 `실험회원NN`, `0100000NNNN` 같은 누가 봐도 가짜인 값
+    - **lgtm Prometheus에 `created-timestamp-zero-ingestion`**: OTLP 누적 지표의 시작 시각(StartTimeUnixNano)에 0 샘플을 넣는다. 스모크 실행에서 실행 중 처음 생긴 오류 시계열(위치 보고 500 3건, 주변 조회 500 1건)이 `increase()`로 3.0, 1.0으로 잡혀 k6 실패 수와 맞았다. 위의 "새 시계열 첫 묶음" 문제를 덮는다. 워밍업은 그대로 둔다
+    - **서킷 브레이커는 운영 설정 그대로**: 25초 지연이면 느린 호출 비율로 열릴 수 있다. 실제 동작이므로 끄지 않고 대시보드(15·16번)와 `db-after.txt`로 보이게 했다. `CB=off`로 창을 1000건으로 늘려 비교할 수 있다
+  - Pyroscope: 에이전트 2.9.2(async-profiler 4.5.0.0 내장)가 JDK 25.0.5.1에서 `Profiling started`, lgtm의 Pyroscope(4040)가 `whik-api-exp`의 `wall`·`process_cpu` 프로파일을 받는다 (라벨 `variant`, `osiv`, `run`). JDK 25가 네이티브 라이브러리 로드에 "restricted method" 경고를 내서 `--enable-native-access=ALL-UNNAMED`를 붙였다
+  - **트러블슈팅** 첫 스모크 실행(A)에서 반납이 25초가 아니라 59ms에 끝남
+    - 증상: 반납 20건 평균 59ms. 끝난 뒤 결제는 FAILED 12, UNKNOWN 3, READY 7, PG 요청 기록은 DECLINED 12(`NOT_FOUND_PAYMENT`), NOT_SENT 17, UNKNOWN 3
+    - 원인: 가짜 PG 승인 응답 템플릿의 끝이 `{{jsonPath request.body '$.amount'}}}`였다. Handlebars가 `}}}`를 세 겹 괄호로 읽어 템플릿 오류 → WireMock이 500 → 앱은 결과 모름(UNKNOWN) → 대사 배치가 주문 조회(가짜 PG는 항상 404) → 거절로 정리, 실패가 쌓여 서킷이 열려 나머지는 NOT_SENT. 반납이 빨랐던 것은 PG가 바로 500을 돌려줬기 때문
+    - 해결: JSON 끝 괄호 앞에 공백(`}} }`). curl로 승인 응답·25초 지연을 확인하고 다시 실행
+    - 배운 것: 가짜 외부 시스템도 응답을 먼저 직접 확인한다. PG 장애(5xx) → UNKNOWN → 대사 → 서킷 열림 경로가 실제로 이어지는 것은 덤으로 확인했다
+  - **트러블슈팅** 대시보드 JSON을 고쳐도 Grafana에 반영되지 않음
+    - 증상: PG(Feign) 패널이 비어 있어 지표 라벨을 고쳤는데(`clientName`은 `toss-payments`가 아니라 `com.whik.infrastructure.payment.toss.TossPaymentsClient`), 컨테이너 안 파일은 바뀌었지만 Grafana 대시보드는 그대로(`updated` 시각 그대로)
+    - 원인: 미확인. 프로비저닝 주기(`updateIntervalSeconds: 10`)로 다시 읽히지 않았다. 익명 사용자는 서버 관리자가 아니라 `/api/admin/provisioning/dashboards/reload`도 거부된다
+    - 해결: `docker compose restart lgtm`(컨테이너를 다시 만들지 않아 지표·트레이스·프로파일은 남는다). 프로비저닝 파일 주석에 적었다
+  - **예상과 다른 것** C 조건(@Async 없는 AFTER_COMMIT 리스너)은 결제를 하지 못한다 (스모크, 1회)
+    - 반납은 평균 47ms에 200으로 끝났고 PG를 25초 기다리지 않았다. 끝난 뒤 결제는 1건(IN_PROGRESS)뿐이고 대여 22건이 ENDED로 남았다
+    - 로그: `TransactionSynchronization.afterCompletion threw exception` + `WhikException: PAYMENT_NOT_FOUND`. 스택은 `TransactionalApplicationListenerSynchronization$PlatformSynchronization.afterCompletion` → 리스너 → `PaymentService.approve` → `prepareApproval`의 `findPayment`
+    - 해석 (일부 추정): Spring 7에서 AFTER_COMMIT 리스너는 커밋이 끝난 뒤 afterCompletion 단계에서 돈다. 이때 `TransactionRunner`(REQUIRED)는 이미 끝난 트랜잭션에 "참여"해서 첫 구간에서 저장한 결제가 커밋되지 않고, 다음 구간에서 그 결제를 찾지 못한다. afterCompletion에서 난 예외는 로그만 남기고 삼켜져 반납 응답은 성공이다. 남은 결제 1건은 누락 결제 스캔(1분)이 만든 것으로 추정
+    - 의미: Spring 문서의 경고("트랜잭션 자원이 아직 활성일 수 있다")가 커넥션 점유가 아니라 **결제 유실**로 나타났다. C를 "커넥션을 쥐는가"로 재려면 리스너 안에서 새 트랜잭션(REQUIRES_NEW)이 필요하다. 조건을 어떻게 바꿀지는 측정 전에 정한다
+  - **예상과 다른 것** A 조건에서 대기 요청 수(pending)가 10~30이 아니라 199까지 오른다 (스모크)
+    - 반납 10건이 커넥션 10개를 PG 응답(25초) 동안 쥐고, 나머지 반납 10건과 배경 요청이 모두 풀에서 기다린다. Tomcat 요청 스레드 200개가 다 차서(busy 200) pending은 199에서 멈춘다. 반납 후 20초 스레드 덤프에서 `http-nio-8080-exec` 200개 중 189개가 `HikariPool` → `ConcurrentBag.borrow`에서 TIMED_WAITING
+    - k6가 본 배경 요청 최대 지연(약 43초)이 서버 지표(`http.server.requests` max 약 26~30초)보다 길다. 차이는 Tomcat 스레드가 모자라 연결이 스레드를 받기 전에 기다린 시간으로 보인다 (서버 지표에 안 잡힘, 미검증)
+    - Hikari 획득 시간 초과(30초)는 A 스모크 3회에서 4건, 8건, 1건뿐이었다. 반납 1차 10건이 25초 뒤 커넥션을 돌려주면 기다리던 요청 대부분이 30초 전에 받는 것으로 보인다 (미검증)
+    - 서킷 브레이커는 끝난 뒤 OPEN이었지만 A의 2차 반납 10건도 모두 승인됐다 (결제 22건 APPROVED). 1차 10건의 느린 호출이 기록되는 순간과 2차 호출이 서킷을 통과하는 순간이 거의 같아서로 보인다 (미검증)
+  - **예상과 다른 것** 기본 히스토그램 상한(30초) 때문에 50초짜리 반납이 p99 30초로 보였다
+    - 실험 설정(`application-exp.yml`)에서 `maximum-expected-value`를 `http.server.requests` 120초 등으로 올렸다. 다시 실행하자 반납 p99가 약 51초로 나왔다. 패널 6에는 max 선도 함께 그린다
+  - 스모크 실행 관찰 (공식 측정 아님, 조건마다 1회, 커밋 93cf94f + 작업 중 변경)
+    - A(150초): 반납 25.0~50.6초(평균 37.6초), 주변 조회 p90 23.7초·최대 44.1초, 위치 보고 최대 43.5초, 실패 주변 조회 2건·위치 보고 6건, k6 `dropped_iterations` 855, Hikari pending 최대 199, `idle in transaction` 10개(마지막 쿼리 `insert into pg_transactions`, 1초 스냅숏)
+    - D(100초): 반납 27~55ms, 주변 조회 최대 136ms, 위치 보고 최대 301ms, 실패 0, pending 0. 서킷이 열려 PG 요청 기록 NOT_SENT 8, 결제 READY 4로 남음
+    - 트레이스(A): 반납 하나가 50.07초. `connection` 스팬 0~50.07초, 첫 `query`는 25.0초(커넥션을 25초 기다림), Feign `HTTP POST /v1/billing/{billingKey}` 25.0초가 `connection` 안에 있고, `update rentals/devices/payments`는 PG 응답 뒤 커밋 직전에 나간다
+  - 남은 일·미확인: B·B-OSIV 조건은 아직 돌리지 않았다. k6 `dropped_iterations`(A에서 약 850)는 부하 생성기가 VU를 제때 못 만들어 보낸 부하가 준 것이라, 조건 비교 전에 `PRE_VUS`를 정해야 한다. 스레드 덤프 시각은 k6 컨테이너 기동만큼(약 1초) 어긋난다

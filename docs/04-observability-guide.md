@@ -97,6 +97,8 @@ Phase 3 시작 때 고른다. 표의 "캡처할 화면"은 고른 도구와 상�
 
 부하를 걸 때마다 같은 화면을 띄워 두고 캡처한다. 지표 이름은 Micrometer·Spring Boot 기본 이름 기준이다 (도구를 고른 뒤 실제 이름을 확인해 갱신한다).
 
+> 구현: 저장소 대시보드는 `infra/observability/grafana/dashboards/`에 두고 lgtm의 Grafana가 읽는다 (폴더 `whik`). 커넥션 풀·Tomcat·HTTP·PG 호출·PostgreSQL 세션·JVM 스레드·서킷 브레이커를 한 화면에 모은 것이 `EXP-02 커넥션 풀 고갈`(uid `exp02-pool`)이다. 실제 Prometheus 지표 이름은 [study-log Phase 3](study-log.md#phase-3)에 있다. 실험 실행 도구는 [experiments/exp02-pg-in-tx](../experiments/exp02-pg-in-tx/README.md).
+
 ### 4.1 API (RED)
 
 | 패널 | 지표 | 해석 |
@@ -527,6 +529,8 @@ where status in ('REQUESTED', 'UNKNOWN')
 ## 8. 캡처 규칙
 
 나중에 기록만 모아 글을 쓸 수 있도록 캡처마다 같은 정보를 남긴다.
+
+캡처 도구: `tools/capture/capture.mjs` (Playwright). 절대 시간 범위로 Grafana 패널·Tempo 트레이스·Pyroscope 플레임 그래프를 찍고, 시간 구간·요소·좌표에 빨간 상자와 설명을 그린다. 설정 예: `experiments/exp02-pg-in-tx/shots.json`.
 
 **저장 위치와 이름**
 
