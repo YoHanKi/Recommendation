@@ -13,7 +13,7 @@
 | 어떤 객체가 쌓이나 | Pyroscope 할당 프로파일은 '할당한 메서드'만 보여 준다. 클래스별 개수는 `jcmd` 히스토그램·Glowroot, 누가 붙잡고 있나는 힙 덤프 + MAT. 풀 고갈 중 늘어난 힙은 부하가 끝나자 반납 전 크기로 돌아왔다 (113.8 → 149.8 → 114.2MB). 누수가 아니라 적체였다 |
 | 조심할 것 | 관측 도구가 결과를 흔든다 (히스토그램을 켠 정상 코드의 주변 조회 p99 8.3ms → 102.7ms). Glowroot는 기본 설정으로 JDBC 바인드 값을 기록하고, 꺼도 빌링키가 든 PG URL이 남는다 |
 
-이 글은 관측 도구를 고르고, 붙이고, 써 본 기록이다. 이 도구로 실제 장애(PG 지연 → 커넥션 풀 고갈)를 재현한 이야기는 [다음 글]({{POST2_URL}})에 따로 적었다.
+이 글은 관측 도구를 고르고, 붙이고, 써 본 기록이다. 이 도구로 실제 장애(PG 지연 → 커넥션 풀 고갈)를 재현한 이야기는 [다음 글](https://velog.io/@dygks684/pg-call-in-transaction-connection-pool)에 따로 적었다.
 
 ## 발단 — 로그만으로는 커넥션 풀 안이 안 보였다
 
@@ -319,7 +319,7 @@ PROMETHEUS_EXTRA_ARGS: --enable-feature=created-timestamp-zero-ingestion
 
 PG 패널이 비어 있어 라벨을 고쳤다. `clientName`이 `toss-payments`가 아니라 `com.whik.infrastructure.payment.toss.TossPaymentsClient`였다. 컨테이너 안 파일은 바뀌었는데 Grafana 대시보드는 `updated` 시각까지 그대로였다. 프로비저닝 주기(`updateIntervalSeconds: 10`)로 다시 읽혀야 하는데 읽히지 않았고, 수동으로 다시 읽히는 API는 익명 사용자가 서버 관리자가 아니라서 거부됐다. 원인은 못 찾았다(Windows 바인드 마운트를 의심만 하고 있다). `docker compose restart lgtm`으로 해결했다. 컨테이너를 새로 만드는 게 아니라서 지표·트레이스·프로파일은 남는다.
 
-여기에 Micrometer 히스토그램의 기본 상한(30초) 때문에 50초짜리 반납이 p99 30초로 보인 일까지 있었는데, 그건 [다음 글]({{POST2_URL}})의 삽질 고백에 적었다.
+여기에 Micrometer 히스토그램의 기본 상한(30초) 때문에 50초짜리 반납이 p99 30초로 보인 일까지 있었는데, 그건 [다음 글](https://velog.io/@dygks684/pg-call-in-transaction-connection-pool)의 삽질 고백에 적었다.
 
 ![또 Cooooool 한척...](../blog-assets/memes/picked/Y319.jpg)
 
@@ -409,7 +409,7 @@ CPU 프로파일은 CPU를 누가 태우는지를 보여 준다. 그런데 커�
 
 EXP-02 대시보드의 JVM 스레드 상태 패널이다. 빨간 상자(반납 20건부터 약 55초) 안에서 빨간 선 timed-waiting이 200 위로 뛰고, 파란 선 runnable은 바닥에서 거의 움직이지 않는다.
 
-스레드는 200개 넘게 살아 있는데 일하는 건 한 줌이다. 앞의 CPU 이야기를 지표로 본 그림이다. 창마다 보이는 깊이가 다르다. 지표는 '무언가를 기다리고 있다'까지, 트레이스는 '무엇을 기다리나'(커넥션)까지, 스레드 덤프와 wall 프로파일은 '코드 어디서'(`ConcurrentBag.borrow`)까지 알려 준다. 창 하나로는 원인이 안 나오고 넷을 겹쳐야 나온다. 이 순서대로 장애를 따라간 기록이 [다음 글]({{POST2_URL}})이다.
+스레드는 200개 넘게 살아 있는데 일하는 건 한 줌이다. 앞의 CPU 이야기를 지표로 본 그림이다. 창마다 보이는 깊이가 다르다. 지표는 '무언가를 기다리고 있다'까지, 트레이스는 '무엇을 기다리나'(커넥션)까지, 스레드 덤프와 wall 프로파일은 '코드 어디서'(`ConcurrentBag.borrow`)까지 알려 준다. 창 하나로는 원인이 안 나오고 넷을 겹쳐야 나온다. 이 순서대로 장애를 따라간 기록이 [다음 글](https://velog.io/@dygks684/pg-call-in-transaction-connection-pool)이다.
 
 ## 그럼 객체는? — Datadog처럼 '무엇이 쌓이는지' 보고 싶었다
 
@@ -679,4 +679,4 @@ docker run --rm -v "$(pwd -W)/<run>:/r" eclipse-temurin:25.0.5.1_2-jdk-noble jfr
 - Datadog: [Profile types](https://docs.datadoghq.com/profiler/profile_types/) (Live Heap), [DataDog/java-profiler](https://github.com/DataDog/java-profiler). WhaTap: [인스턴스 성능 분석](https://docs.whatap.io/java/instance-performance-analysis) (힙 히스토그램)
 - 이 프로젝트: [study-log Phase 3](../docs/study-log.md), [DIAG-02 힙 분석](../docs/diagnosis/DIAG-02-heap-during-pool-exhaustion.md), [DIAG-01 풀 고갈 진단](../docs/diagnosis/DIAG-01-connection-pool-exhaustion-by-pg-call.md), [EXP-02](../docs/experiments/EXP-02-pg-call-in-transaction.md), [모니터링·진단 가이드](../docs/04-observability-guide.md), [메모리 분석 가이드](../docs/05-memory-analysis-guide.md), [메모리 관측 텍스트 근거](../experiments/exp02-pg-in-tx/results/memory/)
 
-다음 글: [PG가 25초 늦었을 뿐인데 주변 킥보드 조회가 44초 걸렸다 (feat. 커넥션 풀)]({{POST2_URL}})
+다음 글: [PG가 25초 늦었을 뿐인데 주변 킥보드 조회가 44초 걸렸다 (feat. 커넥션 풀)](https://velog.io/@dygks684/pg-call-in-transaction-connection-pool)

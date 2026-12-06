@@ -378,3 +378,7 @@
     - 원인: 장애 중 화면은 그 순간에만 찍을 수 있어 고쳐 찍을 수 없다
     - 해결: 설명을 상자 위로 옮기고 같은 조건으로 한 번 더 실행했다 (캡처는 2회차 `20261206-173621-A-glowroot`)
   - 남은 일·미확인: 스레드 스택(힙 밖)은 NMT를 켜야 보인다 (M6). JFR `path-to-gc-roots=true`인데 루트가 `N/A`인 이유. Tomcat 작업 큐 길이를 지표로 내보내는 방법(지금은 히스토그램으로만 봤다). Datadog Live Heap이 표본을 세션을 넘어 추적하는지. Eclipse Jifa는 시도하지 않았다 (마지막 릴리스 0.2.0, 2023-10)
+
+- 2026-12-06 **Phase 3 블로그 2편 velog 게시**
+  - [OTel·LGTM 관측 기반](https://velog.io/@dygks684/otel-lgtm-jvm-observability) (`blog/phase03-01-otel-lgtm-observability.md`), [트랜잭션 안 PG 호출과 커넥션 풀 고갈](https://velog.io/@dygks684/pg-call-in-transaction-connection-pool) (`blog/phase03-02-pg-call-in-transaction.md`). 두 글이 서로를 링크한다
+  - 게시본은 저장소 상대 링크를 GitHub 링크로, 이미지를 raw 이미지 주소로 바꿨다. 짤은 velog에 직접 올렸다 (짤 파일은 저작권 때문에 저장소에 없다)
