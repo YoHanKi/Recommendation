@@ -383,3 +383,4 @@
   - [OTel·LGTM 관측 기반](https://velog.io/@dygks684/otel-lgtm-jvm-observability) (`blog/phase03-01-otel-lgtm-observability.md`), [트랜잭션 안 PG 호출과 커넥션 풀 고갈](https://velog.io/@dygks684/pg-call-in-transaction-connection-pool) (`blog/phase03-02-pg-call-in-transaction.md`). 두 글이 서로를 링크한다
   - 게시본은 저장소 상대 링크를 GitHub 링크로, 이미지를 raw 이미지 주소로 바꿨다. 짤은 velog에 직접 올렸다 (짤 파일은 저작권 때문에 저장소에 없다)
   - 2026-12-06 수정본 반영: 작성자가 게시본을 검토하고 프로젝트 맥락(Phase·사이드 프로젝트 언급), Pinpoint, 설정·트러블슈팅 과정 서술, 비유 표현을 빼 달라고 요청했다. 두 글을 그 방향으로 다시 쓰고 velog에는 작성자 검토 전까지 비공개로 두었다. 저장소 초안은 velog 수정본과 같게 맞췄다 (링크는 절대 주소)
+  - 2026-12-06 3차 수정: 작성자가 번역투("영어를 번역한 느낌")를 없애고 핵심만 남기며, 주제와 무관한 설정·설정 오류 이야기를 빼 달라고 요청했다. 소제목은 작성자 형식으로 통일했다 (H2 "키워드 — 질문", H3 "주제 — 짧은 설명"). 분량은 1편 약 18,000자, 2편 약 20,000자. velog에는 작성자 검토 전까지 비공개로 두었고, 저장소 초안은 3차 수정본과 같게 맞췄다
