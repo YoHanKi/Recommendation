@@ -1,0 +1,120 @@
+# Eclipse MAT 1.17.0 headless 결과 요약 (덤프: 실행 20261206-172332-A-histo-dump, 반납 +20초, jcmd GC.heap_dump = 살아 있는 객체만)
+# 덤프 파일·인덱스·HTML 리포트는 runs/ 아래(git 제외). 여기에는 클래스 이름·개수·크기만 옮긴다 (문자열 값 없음)
+# 실행: experiments/exp02-pg-in-tx/mat.sh <덤프> (파싱 약 1분 24초, 컨테이너 -Xmx4g)
+
+## Leak Suspects
+Problem Suspect 1 1,996 instances of org.apache.tomcat.util.net.NioEndpoint$NioSocketWrapper , loaded by 
+org.springframework.boot.loader.launch.LaunchedClassLoader @ 0xa037b120 occupy 34,277,136 (26.59%) bytes. The top consumers of their minimum retained heap are 
+byte[] (7,190 instances totaling 32,852,704), org.apache.tomcat.util.net.NioEndpoint$NioSocketWrapper (1,996 instances totaling 351,296), and 
+java.nio.HeapByteBuffer (3,992 instances totaling 223,552). Most of these instances are referenced from one instance of 
+java.util.concurrent.ConcurrentHashMap$Node[] , loaded by <system class loader> , which occupies 80,272 (0.06%) bytes. The instance is referenced by 
+org.apache.tomcat.util.net.NioEndpoint @ 0xa3fb6950 , loaded by org.springframework.boot.loader.launch.LaunchedClassLoader @ 0xa037b120 . Thread 
+java.lang.Thread @ 0xa47c4fc8 http-nio-8080-Acceptor has a local variable or reference to org.apache.tomcat.util.net.NioEndpoint @ 0xa3fb6950 which is on the 
+shortest path to java.util.concurrent.ConcurrentHashMap$Node[4096] @ 0xa869cdd0 . The thread java.lang.Thread @ 0xa47c4fc8 http-nio-8080-Acceptor keeps local 
+variables with total size 256 (0.00%) bytes. The top consumers of its minimum retained heap are java.lang.Thread (1 instance totaling 104), 
+java.lang.Thread$FieldHolder (1 instance totaling 48), and java.io.FileDescriptor (1 instance totaling 40). Significant stack frames and local variables 
+org.apache.tomcat.util.net.NioEndpoint.serverSocketAccept()Ljava/nio/channels/SocketChannel; (NioEndpoint.java:792) org.apache.tomcat.util.net.NioEndpoint @ 
+0xa3fb6950 retains 81,016 (0.06%) bytes The stacktrace of this Thread is available. See stacktrace . See stacktrace with involved local variables . 
+
+## Biggest Top-Level Dominator Classes (Top Consumers)
+Biggest Top-Level Dominator Classes Label Number of Objects Used Heap Size Retained Heap Size Retained Heap, % org.apache.tomcat.util.net.NioEndpoint$NioSocketWrapper 1,996 351,296 34,277,136 26.59%
+java.lang.Class 15,114 181,208 9,220,088 7.15%
+org.springframework.beans.factory.support.DefaultListableBeanFactory 3 864 9,192,008 7.13%
+org.springframework.boot.loader.launch.LaunchedClassLoader 1 120 7,713,000 5.98%
+kotlin.reflect.jvm.internal.impl.serialization.deserialization.descriptors.DeserializedClassDescriptor 379 42,448 5,503,240 4.27%
+org.apache.catalina.connector.Response 200 11,200 4,993,600 3.87%
+java.lang.String 52,640 1,263,360 4,338,944 3.37%
+org.apache.catalina.connector.Request 200 38,400 3,937,680 3.05%
+byte[] 1,305 3,463,976 3,463,976 2.69%
+tools.jackson.databind.json.JsonMapper 2 96 3,312,768 2.57%
+org.springframework.boot.loader.jar.ManifestInfo 168 4,032 2,919,872 2.27%
+org.apache.tomcat.util.threads.TaskThread 202 22,624 2,636,304 2.05%
+kotlin.reflect.jvm.internal.impl.metadata.ProtoBuf$Class 322 46,368 2,321,856 1.80%
+kotlin.reflect.jvm.internal.impl.serialization.deserialization.builtins.BuiltInsPackageFragmentImpl 5 360 1,817,656 1.41%
+org.apache.coyote.http11.Http11OutputBuffer 200 11,200 1,774,400 1.38%
+org.apache.coyote.http11.Http11InputBuffer 200 16,000 1,758,400 1.36%
+jdk.internal.loader.ClassLoaders$AppClassLoader 1 96 1,536,736 1.19%
+sun.nio.ch.SocketChannelImpl 1,997 239,640 1,293,672 1.00%
+Total: 18 entries 74,935 5,693,288 102,011,336 Biggest Top-Level Dominator Class Loaders (Overview) Biggest Top-Level Dominator Class Loaders Label Number of Objects Used Heap Size Retained Heap Size Retained Heap, % org.springframework.boot.loader.launch.LaunchedClassLoader @ 0xa037b120 35,856 1,570,008 101,270,768 78.57%
+<system class loader> 90,934 6,435,832 20,188,968 15.66%
+jdk.internal.loader.ClassLoaders$AppClassLoader @ 0xa02d1dd0 1,477 76,232 6,051,840 4.69%
+jdk.internal.loader.ClassLoaders$PlatformClassLoader @ 0xa007e058 208 4,184 1,339,120 1.04%
+Total: 4 entries 128,475 8,086,256 128,850,696 Biggest Top-Level Dominator Packages Package Retained Heap Retained Heap, % # Top Dominators <all> 128,899,744 100.00%
+128,478 + org 84,220,400 65.34%
+22,275 |+ apache 51,483,312 39.94%
+5,803 ||+ tomcat 38,044,544 29.51%
+3,092 |||\ util 38,042,848 29.51%
+3,084 |||.+ net 34,366,176 26.66%
+2,025 |||.|\ NioEndpoint$NioSocketWrapper 34,277,744 26.59%
+1,997 |||.+ threads 2,684,736 2.08%
+416 |||.|\ TaskThread 2,636,328 2.05%
+203 |||.\ Total: 2 entries 37,050,912 2,441 ||+ catalina 9,023,040 7.00%
+1,154 |||\ connector 8,947,592 6.94%
+818 |||.+ Response 4,995,976 3.88%
+201 |||.+ Request 3,940,976 3.06%
+201 |||.\ Total: 2 entries 8,936,952 402 ||+ coyote 4,404,624 3.42%
+1,243 |||\ http11 3,591,280 2.79%
+621 |||.+ Http11OutputBuffer 1,774,576 1.38%
+201 |||.+ Http11InputBuffer 1,759,416 1.36%
+201 |||.\ Total: 2 entries 3,533,992 402 ||\ Total: 3 entries 51,472,208 5,489 |+ springframework 27,841,312 21.60%
+7,782 ||+ boot 13,374,144 10.38%
+2,873 |||\ loader 11,999,008 9.31%
+1,261 |||.+ launch 7,715,992 5.99%
+10 |||.|\ LaunchedClassLoader 7,713,248 5.98%
+2 |||.+ jar 3,048,672 2.37%
+530 |||.|\ ManifestInfo 2,919,936 2.27%
+169 |||.\ Total: 2 entries 10,764,664 540 ||+ beans 9,297,584 7.21%
+143 |||\ factory 9,225,280 7.16%
+92 |||.\ support 9,217,584 7.15%
+35 |||..\ DefaultListableBeanFactory 9,199,952 7.14%
+4 ||+ data 2,444,056 1.90%
+1,422 |||\ jpa 1,688,752 1.31%
+469 |||.\ repository 1,668,160 1.29%
+420 |||..\ query 1,659,232 1.29%
+375 |||...\ HqlParser 1,507,904 1.17%
+1 ||\ Total: 3 entries 25,115,784 4,438 |+ hibernate 3,262,936 2.53%
+5,249 |\ Total: 3 entries 82,587,560 18,834 + kotlin 13,236,696 10.27%
+6,522 |\ reflect 13,233,256 10.27%
+6,442 |.\ jvm 13,232,408 10.27%
+6,432 |..\ internal 13,232,408 10.27%
+6,432 |...\ impl 13,029,984 10.11%
+6,334 |....+ serialization 9,267,776 7.19%
+1,526 |....|\ deserialization 9,267,632 7.19%
+1,525 |....|.+ descriptors 7,087,200 5.50%
+1,128 |....|.|\ DeserializedClassDescriptor 5,503,352 4.27%
+380 |....|.+ builtins 1,818,112 1.41%
+10 |....|.|\ BuiltInsPackageFragmentImpl 1,817,776 1.41%
+6 |....|.\ Total: 2 entries 8,905,312 1,138 |....+ metadata 2,842,696 2.21%
+1,412 |....|\ ProtoBuf$Class 2,321,880 1.80%
+323 |....\ Total: 2 entries 12,110,472 2,938 + java 11,064,792 8.58%
+78,874 |+ lang 8,561,248 6.64%
+73,562 ||+ String 4,339,112 3.37%
+52,641 ||+ invoke 2,307,032 1.79%
+13,141 |||\ MethodType 1,342,464 1.04%
+9,593 ||\ Total: 2 entries 6,646,144 65,782 |+ util 2,058,736 1.60%
+4,305 |\ Total: 2 entries 10,619,984 77,867 + jdk 6,132,968 4.76%
+3,540 |+ internal 3,600,040 2.79%
+2,013 ||\ loader 2,786,240 2.16%
+42 ||.\ ClassLoaders$AppClassLoader 1,536,768 1.19%
+2 |+ proxy2 2,399,536 1.86%
+1,389 |\ Total: 2 entries 5,999,576 3,402 + sun 4,128,728 3.20%
+7,153 |\ nio 1,618,960 1.26%
+4,175 |.\ ch 1,610,272 1.25%
+4,088 |..\ SocketChannelImpl 1,293,816 1.00%
+1,998 + tools 3,639,896 2.82%
+736 |\ jackson 3,639,896 2.82%
+736 |.\ databind 3,370,368 2.61%
+588 |..\ json 3,312,784 2.57%
+5 |...\ JsonMapper 3,312,776 2.57%
+3 + byte[] 3,463,976 2.69%
+1,306 + io 1,523,032 1.18%
+3,134 \ Total: 8 entries 127,410,488 123,540 
+
+## OQL (org.eclipse.mat.api:query)
+ 
+ Single Query Query Command size retained 594 All objects 28,776  
+  
+ Single Query Query Command waiters handoff retained 191 All objects SELECT ... b All objects java.util.concurrent.SynchronousQueue [id=0xa4092010] All objects 184  
+  
+ Single Query Query Command queue retained io.opentelemetry.sdk.trace.internal.shaded.jctools.queues.atomic.MpscAtomicArrayQueue [id=0xa1a64618] All objects SELECT ... w All objects queue All objects 8,896  
+ 

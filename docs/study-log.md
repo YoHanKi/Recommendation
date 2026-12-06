@@ -350,3 +350,31 @@
   - 캡처: 대시보드 패널·개요, Tempo 트레이스(스팬 시간 구간에 상자), Tempo 검색, Pyroscope wall, Loki를 조건별 2회차 실행에서 같은 크기·같은 상대 시간 범위로 찍었다. 캡처 도구에 `--json` 변수, 여러 그래프 시간 상자, 스팬 시간 상자, 요소 묶음 상자, 찍기 전 조작(검색어 입력·클릭), Loki·Prometheus Explore, 실패한 캡처 건너뛰기를 더했다
   - 확인한 것: C의 끝난 뒤 결제 3건(APPROVED 2, IN_PROGRESS 1)은 모두 누락 결제 스캔이 만들었다 (스캔 트레이스에서 PG 호출 25초 × 3번이 차례로). 워밍업 반납 2건도 반납 경로로는 결제되지 않았다. 스모크 때 "누락 결제 스캔이 만든 것으로 추정"을 트레이스로 확인한 것
   - 트레이스 확인: C 반납 트레이스의 SQL 스팬에 `insert into payments`가 없고 `select ... from payments` 두 번(대여 ID로, ID로)만 있다 → Hibernate가 트랜잭션이 진행 중이 아니어서 IDENTITY INSERT를 미뤘다는 해석과 맞는다
+
+- 2026-12-06 **메모리·객체 관측** (풀 고갈 중 힙에 무엇이 쌓이나, 오픈소스로 "실시간 객체"를 볼 수 있나. 결과·도구 비교는 [DIAG-02](diagnosis/DIAG-02-heap-during-pool-exhaustion.md))
+  - 배경: "Datadog·WhaTap은 어떤 객체가 쌓이는지 실시간으로 보여 주는데 우리 스택으로도 되나?" 리드 결정(사용자 승인): ① Pyroscope 할당·live 프로파일 ② Glowroot(opt-in) ③ 힙 덤프 + Eclipse MAT headless ④ `jcmd GC.class_histogram` 시계열 ⑤ JFR
+  - 만든 것: 실행 스크립트 opt-in 스위치 `EXP_ALLOC`, `EXP_GLOWROOT`, `EXP_HISTO`, `EXP_HEAPDUMP_AT`, `EXP_JFR` (기본은 모두 꺼서 공식 조건 그대로, compose에는 빈 값). 실험 이미지에 Glowroot 0.14.8(체크섬 고정, 붙이는 것은 `JDK_JAVA_OPTIONS`로만). 분석 스크립트 `histo-diff.mjs`, `mat.sh`(MAT 1.17.0, SHA-512 고정), `pyro-alloc.mjs`, `memory-metrics.mjs`, `capture-glowroot.sh`. 캡처 도구가 Grafana 밖 주소(`http://localhost:4000`, `file://`)도 찍게 했다
+  - 결정과 이유
+    - **히스토그램은 `-all` 없이** (살아 있는 객체만, Full GC를 요청): 질문이 "무엇이 붙잡혀 쌓이나"라서 수거 전 쓰레기까지 세는 `-all`은 Young 쓰레기에 묻힌다. 대신 Full GC 139~164ms가 측정에 섞이므로 공식 실행과 분리했다
+    - **실행을 도구별로 나눔**: alloc(A·D), 히스토그램 + JFR(A), 히스토그램(D), 덤프 + 히스토그램(A), Glowroot(A 2회, D 1회). 한 실행에 다 켜면 무엇이 결과를 흔들었는지 가를 수 없다
+    - **MAT는 리눅스 컨테이너에서 equinox 런처 jar를 java로 직접**: `ParseHeapDump.sh`는 네이티브 런처를 부르는데 컨테이너에 GTK가 없다. 런처 jar로 돌리면 GUI 의존이 없다 (네이티브 런처가 실제로 실패하는지는 시도하지 않았다)
+  - **예상과 다른 것** 힙 덤프의 1위(살아 있는 힙의 26.6%, 34.3MB)가 **k6 연결 1,996개의 소켓 버퍼**였다. D에서도 같은 수만큼 열리고 부하가 끝나면 0이 된다. D와 비교하지 않았으면 "Tomcat 소켓 누수"로 잘못 읽을 뻔했다
+  - **예상과 다른 것** Old Gen 그래프는 장애 뒤에도 안 내려오지만(공식 A 3회 회복 뒤 159~162MB) Full GC 뒤 살아 있는 힙은 부하 종료 20초 뒤 114.2MB로 반납 전(113.8MB)과 같았다. G1이 혼합 GC 전까지 죽은 Old를 그대로 두는 것으로 본다 (추정, GC 로그로 확인 안 함)
+  - **예상과 다른 것** Pyroscope 할당 프로파일의 맨 끝 프레임은 **할당한 메서드**(`java/lang/reflect/Method.copy`)이고 할당된 클래스가 아니다. async-profiler는 클래스를 기록하지만 Grafana `jfr-parser`가 스택만 쓴다 (소스 확인). 같은 시간 JFR `allocation-by-class`는 클래스를 보여 준다. live 프로파일 1위는 Pyroscope 에이전트 자신의 업로드 버퍼(`okio/Segment`)였고, 구간별 표본 수가 225~86,805로 흔들렸다 (원인 미확인)
+  - **예상과 다른 것** 관측 도구가 결과를 흔든다 (각 1회): 히스토그램 5번 + JFR을 켠 A는 획득 시간 초과가 0(공식 7~9), 주변 조회 p99 39.4초(43.8초). 히스토그램을 켠 D는 주변 조회 p99 102.7ms(8.3ms). alloc을 켠 D는 반납 p50 57ms(23ms), Glowroot를 붙인 D는 39ms
+  - **예상과 다른 것** Glowroot UI는 요청 스레드 200개가 모두 막힌 순간에도 응답했다 (Tomcat이 아닌 자체 Netty 서버). actuator 스레드 덤프가 늦게 찍힌 것(앞 로그)과 대조된다
+  - **예상과 다른 것** Glowroot 기본값이 개인정보·결제 자격 증명을 기록한다: JDBC 바인드 값(`.*`), 요청 파라미터(`*`)는 설정으로 껐지만, 트레이스 상세의 `Request query string`(주변 조회 위경도)과 HTTP 클라이언트 항목의 전체 URL(`/v1/billing/<빌링키>`)은 남는다. 끄는 플러그인 속성을 찾지 못했다
+  - **사실 확인 (리드 전제 수정)**: Glowroot의 JDK 25 지원은 0.14.8에서 처음이 아니다 (0.14.5 "better support for jdk25", 0.14.8-beta.3 JEP 512). MAT 1.17.0은 Java 17이 아니라 **Java 21 이상**이 필요하다 (다운로드 페이지). Elastic APM 자바 에이전트는 1.57.1부터 Spring Boot 4.x·Spring MVC 7.x를 지원한다고 문서에 있다 ("Boot 4 미지원"은 지금은 틀림, 직접 붙여 보지는 않음)
+  - **트러블슈팅** 캡처 도구가 Glowroot·MAT 화면을 못 찍음
+    - 증상: `url`에 `http://localhost:4000/...`을 주면 Grafana 주소 뒤에 붙어 엉뚱한 주소가 된다
+    - 원인: `capture.mjs`가 모든 `url`을 Grafana 기준 상대 경로로 다뤘다
+    - 해결: `http`·`https`·`file`로 시작하면 그대로 쓰게 했다
+  - **트러블슈팅** Glowroot 히스토그램 캡처가 30초 기다리다 실패
+    - 증상: `td:has-text("byte[]")`를 기다리다 시간 초과
+    - 원인: Glowroot 표는 클래스 이름 칸이 `td`가 아니라 `th scope="row"`다 (정렬 기준에 따라 막대 그래프가 그 안에 들어간다)
+    - 해결: `tr:has(:text-is("..."))`로 행을 잡고, 개수 정렬은 머리글 클릭 대신 URL 파라미터(`sort-attribute=count`)로
+  - **트러블슈팅** Glowroot 캡처의 상자 설명이 잘림 → 1회차 실행을 버리고 다시 실행
+    - 증상: 히스토그램 표 오른쪽에 붙인 설명이 캡처 영역(`.gt-main-column`) 밖으로 나가 잘렸다
+    - 원인: 장애 중 화면은 그 순간에만 찍을 수 있어 고쳐 찍을 수 없다
+    - 해결: 설명을 상자 위로 옮기고 같은 조건으로 한 번 더 실행했다 (캡처는 2회차 `20261206-173621-A-glowroot`)
+  - 남은 일·미확인: 스레드 스택(힙 밖)은 NMT를 켜야 보인다 (M6). JFR `path-to-gc-roots=true`인데 루트가 `N/A`인 이유. Tomcat 작업 큐 길이를 지표로 내보내는 방법(지금은 히스토그램으로만 봤다). Datadog Live Heap이 표본을 세션을 넘어 추적하는지. Eclipse Jifa는 시도하지 않았다 (마지막 릴리스 0.2.0, 2023-10)

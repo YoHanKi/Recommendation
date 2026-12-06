@@ -2,7 +2,7 @@
 
 > 부하 테스트 중 메모리를 **보고, 떠서(dump), 읽는** 방법을 정리한다. [모니터링·진단 가이드](04-observability-guide.md)의 JVM 패널에서 이상을 봤을 때 여기로 온다.
 >
-> 런타임은 JDK 25 + Spring Boot 4.x다 ([ADR-0001](adr/0001-tech-stack.md)). 측정값은 모두 `TBD`이고, 아래 "예상"은 가설이다.
+> 런타임은 JDK 25 + Spring Boot 4.x다 ([ADR-0001](adr/0001-tech-stack.md)). 측정값은 [DIAG-02](diagnosis/DIAG-02-heap-during-pool-exhaustion.md)에서 잰 것(3.4절, 5장 "관찰") 말고는 `TBD`이고, 아래 "예상"은 가설이다.
 
 ---
 
@@ -91,6 +91,34 @@
 | VisualVM | 실시간 힙·스레드 모니터링, 간단한 덤프 열람 |
 | IntelliJ Profiler | 개발 중 빠른 확인 (힙 덤프, 할당 플레임 그래프) |
 | async-profiler | 할당·CPU 플레임 그래프 (`-e alloc`) |
+| Grafana Pyroscope (alloc·live) | 자바 에이전트에 `PYROSCOPE_PROFILER_ALLOC=512k`(+ `PYROSCOPE_ALLOC_LIVE=true`). **할당한 메서드**의 플레임 그래프. 할당된 클래스 이름은 프레임에 없다 ([DIAG-02](diagnosis/DIAG-02-heap-during-pool-exhaustion.md) 5장) |
+| Glowroot | 오픈소스 APM. 내장 UI(4000)의 JVM → Heap histogram(새로고침마다 Full GC), Thread dump, 트랜잭션 타이머(`jdbc get connection` 등). 0.14.8이 Boot 4.2·JDK 25에서 동작. 기본 설정이 바인드 값·쿼리 문자열·외부 호출 URL을 기록한다 (DIAG-02 6장) |
+
+### 3.4 실제로 쓴 명령 (EXP-02 실험 앱, [DIAG-02](diagnosis/DIAG-02-heap-during-pool-exhaustion.md))
+
+실험 앱은 컨테이너 안 PID 1이다. 결과 파일은 `experiments/exp02-pg-in-tx/runs/`(git 제외)에 둔다.
+
+```bash
+# 실행 스크립트 스위치 (기본은 모두 끔 = 공식 조건)
+EXP_HISTO=-5,5,20,40,90,140 experiments/exp02-pg-in-tx/run.sh A   # 반납 기준 초마다 jcmd GC.class_histogram
+EXP_HEAPDUMP_AT=20 experiments/exp02-pg-in-tx/run.sh A            # jcmd GC.heap_dump → runs/<run>/heap-return+20s.hprof
+EXP_JFR=1 experiments/exp02-pg-in-tx/run.sh A                     # JFR.start settings=profile path-to-gc-roots=true
+EXP_ALLOC=1 experiments/exp02-pg-in-tx/run.sh A                   # Pyroscope alloc 512k + live
+EXP_GLOWROOT=1 experiments/exp02-pg-in-tx/run.sh A                # Glowroot (UI http://localhost:4000)
+
+# 분석
+node experiments/exp02-pg-in-tx/histo-diff.mjs <run>               # 히스토그램 시계열에서 많이 늘어난 클래스 표
+experiments/exp02-pg-in-tx/mat.sh <run>/heap-return+20s.hprof      # MAT 1.17.0 headless: Leak Suspects, Overview, Top Components
+experiments/exp02-pg-in-tx/mat.sh <덤프> '-command=oql "SELECT q.count.value FROM org.apache.tomcat.util.threads.TaskQueue q"' org.eclipse.mat.api:query
+docker run --rm -v "$(pwd -W)/<run>:/r" eclipse-temurin:25.0.5.1_2-jdk-noble jfr view allocation-by-class /r/exp02.jfr
+node experiments/exp02-pg-in-tx/pyro-alloc.mjs <run> --type alloc|live  # Pyroscope 구간별 할당 요약
+node experiments/exp02-pg-in-tx/memory-metrics.mjs <run>...        # Prometheus 힙·승격·GC 멈춤 구간별
+```
+
+- `GC.class_histogram`은 기본이 **살아 있는 객체만**(Full GC를 요청)이고 `-all`은 GC 없이 수거 전 객체까지 센다. "무엇이 붙잡혀 쌓이나"를 보려면 기본값을 쓴다. 이 실험 앱(힙 약 115~150MB)에서 한 번에 Full GC 139~164ms가 났고, 정상 경로 p99에 그대로 나온다 (DIAG-02 7장)
+- 힙 덤프 250MB에 1.735초 멈춤, MAT 파싱 1분 24초(컨테이너 `-Xmx4g`)
+- JDK 25 `jfr view`의 메모리 뷰: `allocation-by-class`, `allocation-by-site`, `allocation-by-thread`, `memory-leaks-by-class`, `memory-leaks-by-site`(OldObjectSample), `object-statistics`(ObjectCount 이벤트, profile 설정에서도 꺼져 있다), `gc`, `gc-pauses`. 전체 목록은 `jfr --help view`
+- **"Old가 안 내려온다"를 누수로 읽기 전에** 부하를 뺀 뒤 Full GC 뒤 살아 있는 양을 본다. G1은 혼합 GC 전까지 죽은 Old 객체를 그대로 두므로 `jvm_memory_used_bytes{id="G1 Old Gen"}`만으로는 가를 수 없다
 
 ---
 
@@ -121,6 +149,7 @@ Eclipse MAT 기준 순서다.
 - **볼 것**: `executor.queued`, 힙의 GC 후 바닥, 덤프의 `LinkedBlockingQueue` retained size와 그 안의 작업 객체 수.
 - **연결**: 대기열에 있던 결제는 서버가 죽으면 사라진다 → 누락 스캔(ADR-0005)이 메워야 한다. 메모리 문제와 정합성 문제가 같은 원인에서 나온다.
 - **비교 후보 (재현되면)**: 대기열 크기 제한 + 거절 정책 / 가상 스레드 / 결제를 대기열 대신 DB 상태(READY)로만 두고 스캔이 처리.
+- **관찰 (2026-12-06, [DIAG-02](diagnosis/DIAG-02-heap-during-pool-exhaustion.md))**: EXP-02 D(반납 20건, PG 25초)에서 대기열이 쌓이는 것은 보였다 (`executor.queued` 최대 40~46, 히스토그램의 `LinkedBlockingQueue$Node` 5 → 48). 칸 하나가 수십 바이트라 이 규모에서 힙 영향은 측정 오차 안이다. 초당 수십 건 × 30초 조건은 아직 재현하지 않았다.
 
 ### M2. 대량 조회가 엔티티를 한꺼번에 들고 온다
 
@@ -153,6 +182,7 @@ Eclipse MAT 기준 순서다.
 - **가설**: 시뮬레이터가 기기마다 스레드를 만들거나, 부하가 몰려 Tomcat 요청 스레드가 최대(기본 200)까지 찬다. 스레드는 스택 메모리를 쓴다 (힙 밖).
 - **볼 것**: `jvm.threads.live`, 스레드 덤프의 상태별 개수, NMT의 Thread 항목.
 - **연결**: 시뮬레이터 동시성 모델(스레드 / 코루틴) 비교는 로드맵 Phase 3의 비교 대상이다.
+- **관찰 (2026-12-06, [DIAG-02](diagnosis/DIAG-02-heap-during-pool-exhaustion.md))**: EXP-02 A(커넥션 풀 고갈)에서 요청 스레드가 12 → 202개, `jvm_threads_live` 51 → 242. 힙에서는 처리 중 요청 200개의 처리기·버퍼(약 12.5MB)와 열린 연결마다의 소켓 버퍼(연결당 약 16.5KB)가 늘었고, 부하가 끝나면 반납 전 크기(약 114MB)로 돌아왔다 → **누수가 아니라 스레드·연결 수에 묶인 적체**. 스레드 스택(힙 밖)은 NMT를 켜지 않아 미확인.
 
 ---
 

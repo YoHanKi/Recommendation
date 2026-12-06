@@ -1,0 +1,175 @@
+# JFR 뷰 (JDK 25 jfr view), 실행 20261206-171542-A-histo-jfr (조건 A + 클래스 히스토그램 -5/+5/+20/+40/+90초 + JFR settings=profile)
+# 기록: jcmd JFR.start name=exp02 settings=profile path-to-gc-roots=true (본 부하 직전) ~ JFR.stop (본 부하 끝). 클래스·스레드 이름만 있고 값은 없다
+# 'Old Garbage Collection' 중 Longest Pause 139~164ms인 것은 jcmd GC.class_histogram이 일으킨 Full GC다 (시각이 run.log의 히스토그램 요청 시각과 같다)
+
+######## jfr view allocation-by-class
+
+                                                                 Allocation by Class
+
+Object Type                                                                                                                       Allocation Pressure
+--------------------------------------------------------------------------------------------------------------------------------- -------------------
+java.lang.reflect.Method                                                                                                                       12.37%
+byte[]                                                                                                                                         12.35%
+java.lang.Object[]                                                                                                                             10.63%
+java.util.HashMap                                                                                                                               4.67%
+org.springframework.aop.framework.ReflectiveMethodInvocation                                                                                    4.46%
+net.ttddyy.dsproxy.listener.MethodExecutionContext                                                                                              4.42%
+int[]                                                                                                                                           3.29%
+java.time.Instant                                                                                                                               2.92%
+net.ttddyy.observation.tracing.ResultSetOperation                                                                                               2.35%
+org.springframework.aop.framework.AdvisedSupport$MethodCacheKey                                                                                 2.31%
+java.util.concurrent.ConcurrentHashMap$Node[]                                                                                                   1.82%
+java.util.HashMap$Node[]                                                                                                                        1.57%
+java.util.ArrayList                                                                                                                             1.49%
+sun.util.calendar.Gregorian$Date                                                                                                                1.32%
+java.util.GregorianCalendar                                                                                                                     1.30%
+java.util.HashMap$Node                                                                                                                          1.29%
+java.util.concurrent.ConcurrentHashMap                                                                                                          1.22%
+io.micrometer.registry.otlp.OtlpExemplarContext                                                                                                 1.19%
+java.util.concurrent.ConcurrentHashMap$Node                                                                                                     1.16%
+io.opentelemetry.sdk.trace.AutoValue_SpanWrapper                                                                                                0.98%
+java.lang.String                                                                                                                                0.92%
+java.lang.Double                                                                                                                                0.85%
+java.util.Calendar$Builder                                                                                                                      0.72%
+java.util.stream.ReferencePipeline$Head                                                                                                         0.56%
+sun.util.calendar.ZoneInfo                                                                                                                      0.55%
+######## jfr view allocation-by-thread
+
+                                                                 Allocation by Thread
+
+Thread                                                                                                                            Allocation Pressure
+--------------------------------------------------------------------------------------------------------------------------------- -------------------
+BatchSpanProcessor_WorkerThread-1                                                                                                               9.50%
+otlp-metrics-publisher                                                                                                                          6.53%
+http-nio-8080-exec-4                                                                                                                            2.68%
+http-nio-8080-exec-2                                                                                                                            2.37%
+http-nio-8080-exec-6                                                                                                                            2.29%
+http-nio-8080-exec-9                                                                                                                            2.25%
+http-nio-8080-exec-1                                                                                                                            2.09%
+http-nio-8080-exec-10                                                                                                                           2.02%
+http-nio-8080-exec-8                                                                                                                            1.99%
+http-nio-8080-exec-3                                                                                                                            1.89%
+http-nio-8080-exec-5                                                                                                                            1.68%
+http-nio-8080-exec-7                                                                                                                            1.64%
+http-nio-8080-Acceptor                                                                                                                          1.04%
+okhttp-dispatch-1                                                                                                                               0.98%
+http-nio-8080-exec-14                                                                                                                           0.74%
+http-nio-8080-exec-12                                                                                                                           0.72%
+scheduling-1                                                                                                                                    0.68%
+http-nio-8080-exec-182                                                                                                                          0.49%
+http-nio-8080-exec-13                                                                                                                           0.48%
+http-nio-8080-exec-11                                                                                                                           0.48%
+http-nio-8080-exec-93                                                                                                                           0.47%
+Thread-0                                                                                                                                        0.47%
+http-nio-8080-exec-121                                                                                                                          0.46%
+http-nio-8080-exec-43                                                                                                                           0.46%
+http-nio-8080-exec-194                                                                                                                          0.45%
+######## jfr view memory-leaks-by-class
+
+                                                           Memory Leak Candidates by Class
+
+Alloc. Time Object Class                                                                                                        Object Age Heap Usage
+----------- ------------------------------------------------------------------------------------------------------------------- ---------- ----------
+08:16:21    java.util.concurrent.ConcurrentHashMap$Node[]                                                                         2 m 50 s   132.8 MB
+08:16:23    org.apache.tomcat.util.buf.MessageBytes                                                                               2 m 48 s   132.8 MB
+08:16:54    org.apache.coyote.http11.Http11Processor                                                                              2 m 17 s   123.8 MB
+08:16:56    char[]                                                                                                                2 m 14 s   138.5 MB
+08:18:43    byte[]                                                                                                                  27.4 s   153.3 MB
+######## jfr view memory-leaks-by-site
+
+                                                            Memory Leak Candidates by Site
+
+Alloc. Time Application Method                                                                                                  Object Age Heap Usage
+----------- ------------------------------------------------------------------------------------------------------------------- ---------- ----------
+08:16:21    N/A                                                                                                                   2 m 50 s   132.8 MB
+08:16:23    org.apache.tomcat.util.buf.MessageBytes$MessageBytesFactory.newInstance()                                             2 m 48 s   132.8 MB
+08:16:54    org.apache.coyote.http11.AbstractHttp11Protocol.createProcessor()                                                     2 m 17 s   123.8 MB
+08:16:56    org.apache.catalina.connector.InputBuffer.<init>(int, Request)                                                        2 m 14 s   138.5 MB
+08:16:56    org.apache.coyote.http11.Http11InputBuffer.init(SocketWrapperBase)                                                    2 m 14 s   138.5 MB
+08:16:56    org.apache.catalina.connector.OutputBuffer.<init>(int, Response)                                                      2 m 14 s   138.5 MB
+08:17:12    org.apache.tomcat.util.net.SocketBufferHandler.<init>(int, int, boolean)                                              1 m 59 s   151.7 MB
+08:18:43    io.pyroscope.javaagent.AsyncProfilerDelegate.dumpJFR()                                                                  27.4 s   153.3 MB
+######## jfr view gc-pauses
+
+GC Pauses
+---------
+
+Total Pause Time: 1.10 s
+
+Number of Pauses: 45
+
+Minimum Pause Time: 0.0524 ms
+
+Median Pause Time: 7.29 ms
+
+Average Pause Time: 24.5 ms
+
+P90 Pause Time: 121 ms
+
+P95 Pause Time: 148 ms
+
+P99 Pause Time: 164 ms
+
+P99.9% Pause Time: 164 ms
+
+Maximum Pause Time: 164 ms
+######## jfr view gc
+
+                                                                 Garbage Collections
+
+Start    GC ID Type                                                                                        Heap Before GC Heap After GC Longest Pause
+-------- ----- ------------------------------------------------------------------------------------------- -------------- ------------- -------------
+08:16:24    49 Young Garbage Collection                                                                          222.0 MB      128.3 MB       33.6 ms
+08:16:29    50 Young Garbage Collection                                                                          220.3 MB      120.6 MB       14.7 ms
+08:16:34    51 Young Garbage Collection                                                                          223.6 MB      125.0 MB       9.28 ms
+08:16:34    52 Old Garbage Collection                                                                            125.0 MB      126.0 MB       24.4 ms
+08:16:39    53 Young Garbage Collection                                                                          222.0 MB      127.5 MB       4.67 ms
+08:16:44    54 Young Garbage Collection                                                                          225.5 MB      129.9 MB       7.18 ms
+08:16:45    55 Old Garbage Collection                                                                            155.9 MB      114.8 MB        139 ms
+08:16:51    56 Young Garbage Collection                                                                          222.8 MB      121.3 MB       4.18 ms
+08:16:51    57 Old Garbage Collection                                                                            121.3 MB      124.3 MB       16.9 ms
+08:16:56    58 Old Garbage Collection                                                                            186.3 MB      138.5 MB        150 ms
+08:17:11    59 Old Garbage Collection                                                                            177.5 MB      151.7 MB        144 ms
+08:17:17    60 Young Garbage Collection                                                                          238.7 MB      156.7 MB       7.29 ms
+08:17:17    61 Old Garbage Collection                                                                            156.7 MB      216.7 MB       17.0 ms
+08:17:18    62 Young Garbage Collection                                                                          239.7 MB      158.2 MB       7.15 ms
+08:17:30    63 Old Garbage Collection                                                                            214.2 MB      153.5 MB        164 ms
+08:17:42    64 Young Garbage Collection                                                                          246.5 MB      157.7 MB       7.97 ms
+08:17:42    65 Old Garbage Collection                                                                            157.7 MB      241.4 MB       91.5 ms
+08:17:43    66 Young Garbage Collection                                                                          247.7 MB      158.4 MB       8.10 ms
+08:17:43    67 Young Garbage Collection                                                                          247.4 MB      159.4 MB       7.09 ms
+08:17:44    68 Young Garbage Collection                                                                          251.4 MB      159.2 MB       8.19 ms
+08:17:44    69 Young Garbage Collection                                                                          251.2 MB      159.7 MB       10.4 ms
+08:17:44    70 Old Garbage Collection                                                                            159.7 MB      184.7 MB       14.8 ms
+08:17:44    71 Young Garbage Collection                                                                          249.7 MB      159.2 MB       7.88 ms
+08:17:45    72 Young Garbage Collection                                                                          251.2 MB      158.7 MB       6.85 ms
+08:17:45    73 Young Garbage Collection                                                                          252.7 MB      158.7 MB       7.43 ms
+08:17:46    74 Young Garbage Collection                                                                          334.7 MB      158.3 MB       7.15 ms
+08:17:51    75 Young Garbage Collection                                                                          342.3 MB      156.7 MB       5.48 ms
+08:17:51    76 Old Garbage Collection                                                                            156.7 MB      160.7 MB       11.2 ms
+08:18:00    77 Young Garbage Collection                                                                          344.7 MB      157.8 MB       5.21 ms
+08:18:09    78 Young Garbage Collection                                                                          342.8 MB      157.7 MB       4.71 ms
+08:18:17    79 Young Garbage Collection                                                                          342.7 MB      157.4 MB       5.02 ms
+08:18:17    80 Old Garbage Collection                                                                            157.4 MB      158.4 MB       15.4 ms
+08:18:20    81 Old Garbage Collection                                                                            213.4 MB      151.1 MB        110 ms
+08:18:30    82 Young Garbage Collection                                                                          343.1 MB      153.4 MB       4.38 ms
+08:18:30    83 Old Garbage Collection                                                                            153.4 MB      156.4 MB       8.35 ms
+08:18:40    84 Young Garbage Collection                                                                          342.4 MB      153.3 MB       3.89 ms
+08:18:50    85 Young Garbage Collection                                                                          342.3 MB      152.6 MB       7.23 ms
+######## jfr summary (일부)
+ Start: 2026-12-06 08:16:21 (UTC)
+ Duration: 170 s
+ jdk.ObjectAllocationSample              26437        454242
+ jdk.ThreadStart                           223          3242
+ jdk.OldObjectSample                       202          7751
+ jdk.GarbageCollection                      37           890
+ jdk.G1GarbageCollection                    24           335
+ jdk.YoungGarbageCollection                 24           335
+ jdk.OldGarbageCollection                   13           172
+ jdk.ObjectCount                             0             0
+ jdk.ObjectCountAfterGC                      0             0
+ jdk.ParallelOldGarbageCollection            0             0
+ jdk.ProcessStart                            0             0
+ jdk.VirtualThreadStart                      0             0
+ jdk.ZOldGarbageCollection                   0             0
+ jdk.ZYoungGarbageCollection                 0             0
