@@ -1,5 +1,7 @@
 # 저장소의 대시보드(infra/observability/grafana/dashboards/*.json)를 lgtm의 Grafana에 올린다.
-# 이미지에 들어 있는 기본 대시보드(JVM, RED)는 그대로 남는다. JSON을 고치면 10초 안에 다시 읽는다
+# 이미지에 들어 있는 기본 대시보드(JVM, RED)는 그대로 남는다.
+# JSON을 고친 뒤 화면에 반영되지 않으면 lgtm을 재시작한다 (docker compose restart lgtm, 데이터는 남는다).
+# 주기 확인(updateIntervalSeconds)으로 다시 읽히는 것은 확인하지 못했다 (Windows 바인드 마운트, 원인 미확인)
 apiVersion: 1
 
 providers:

@@ -422,8 +422,8 @@
     {
       "id": 6,
       "type": "timeseries",
-      "title": "HTTP 응답 시간 p99 (uri별)",
-      "description": "5초 창 p99. 반납·주변 조회·위치 보고를 같은 축에 둔다",
+      "title": "HTTP 응답 시간 p99 / max (uri별)",
+      "description": "p99는 5초 창 히스토그램 분위수(그 창에 끝난 요청만 반영), max는 1초 내보내기 주기 안의 최댓값. 막혀 있는 동안에는 끝난 요청이 없어 선이 끊긴다",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -463,8 +463,19 @@
             "uid": "prometheus"
           },
           "refId": "A",
+          "expr": "max by (uri) (http_server_requests_max_milliseconds{job=\"$job\",uri=~\"/experiments/rentals/\\\\{rentalId\\\\}/return|/api/v1/devices/nearby|/api/v1/devices/\\\\{deviceId\\\\}/reports\"})",
+          "legendFormat": "max {{uri}}",
+          "range": true,
+          "interval": "1s"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "B",
           "expr": "histogram_quantile(0.99, sum by (le, uri) (rate(http_server_requests_milliseconds_bucket{job=\"$job\",uri=~\"/experiments/rentals/\\\\{rentalId\\\\}/return|/api/v1/devices/nearby|/api/v1/devices/\\\\{deviceId\\\\}/reports\"}[5s])))",
-          "legendFormat": "{{uri}}",
+          "legendFormat": "p99 {{uri}}",
           "range": true,
           "interval": "1s"
         }
@@ -634,7 +645,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "max by (http_url, http_status_code) (http_client_requests_max_milliseconds{job=\"$job\",clientName=\"toss-payments\"})",
+          "expr": "max by (http_url, http_status_code) (http_client_requests_max_milliseconds{job=\"$job\",clientName=~\".*TossPaymentsClient\"})",
           "legendFormat": "max {{http_url}} {{http_status_code}}",
           "range": true,
           "interval": "1s"
@@ -645,7 +656,7 @@
             "uid": "prometheus"
           },
           "refId": "B",
-          "expr": "histogram_quantile(0.99, sum by (le, http_url) (rate(http_client_requests_milliseconds_bucket{job=\"$job\",clientName=\"toss-payments\"}[5s])))",
+          "expr": "histogram_quantile(0.99, sum by (le, http_url) (rate(http_client_requests_milliseconds_bucket{job=\"$job\",clientName=~\".*TossPaymentsClient\"}[5s])))",
           "legendFormat": "p99 {{http_url}}",
           "range": true,
           "interval": "1s"
