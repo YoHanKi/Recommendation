@@ -200,7 +200,7 @@ sequenceDiagram
 - 반납 트레이스의 SQL 스팬: 반납 쿼리와 `commit` 이벤트 뒤에 `select ... from payments where rental_id=?`와 `select ... from payments where id=?` 두 개만 있고 **`insert into payments`가 없다**. Hibernate는 트랜잭션이 진행 중이 아니면(`!isTransactionInProgress()`) IDENTITY 키 엔티티의 INSERT를 미룬다(`AbstractSaveEventListener`). 결제 엔티티의 id는 기본값 0으로 남고 `findById(0)`이 비어 `PAYMENT_NOT_FOUND`
 - 예외는 `TransactionSynchronizationUtils.invokeAfterCompletion`이 `TransactionSynchronization.afterCompletion threw exception`으로 **로그만 남기고 삼킨다**(문서: "logged but not propagated"). Loki에 반납 20건마다 1줄씩 20줄, 반납 응답은 모두 200
 - Spring 문서도 경고한다: `@TransactionalEventListener` "the transaction will have been committed or rolled back already, but the transactional resources might still be active and accessible. As a consequence, any data access code triggered at this point will still "participate" in the original transaction, but changes will not be committed". `TransactionSynchronization.afterCommit`은 "Use `PROPAGATION_REQUIRES_NEW` for any transactional operation that is called from here"라고 권한다
-- 끝난 뒤의 결제 3건(APPROVED 2, IN_PROGRESS 1)은 모두 누락 결제 스캔이 만든 것이다. 스캔 트레이스(2회차, 반납 후 73초 시작)에서 한 스레드가 대여를 하나씩 결제하며 PG 호출(25초)이 차례로 3번 나간다. 워밍업 반납 2건도 반납 경로로는 결제되지 않았다. 즉 **안전망이 결국 메우지만 한 건에 25초씩 차례로라 반납 20건이면 10분 가까이 걸린다** (20 × 25초, 계산값)
+- 끝난 뒤의 결제 3건(APPROVED 2, IN_PROGRESS 1)은 모두 누락 결제 스캔이 만든 것이다. 스캔 트레이스(2회차, 반납 후 73초 시작)에서 한 스레드가 대여를 하나씩 결제하며 PG 호출(25초)이 차례로 3번 나간다. 워밍업 반납 2건도 반납 경로로는 결제되지 않았다. 즉 **안전망이 결국 메우지만 한 건에 25초씩 차례로라 반납 20건이면 8분 넘게 걸린다** (20 × 25초 = 500초, 계산값)
 - 의미: 같은 코드에서 `@Async` 하나를 빼는 리팩터링이 테스트 없이 들어가면, 응답은 성공·지표는 정상인데 결제만 사라진다. 지연보다 나쁜 실패다 (판단 기준 "결제 정합성")
 
 ### C-NS: 커밋 뒤에도 커넥션을 놓지 않는 이유
