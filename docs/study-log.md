@@ -311,3 +311,25 @@
     - D(100초): 반납 27~55ms, 주변 조회 최대 136ms, 위치 보고 최대 301ms, 실패 0, pending 0. 서킷이 열려 PG 요청 기록 NOT_SENT 8, 결제 READY 4로 남음
     - 트레이스(A): 반납 하나가 50.07초. `connection` 스팬 0~50.07초, 첫 `query`는 25.0초(커넥션을 25초 기다림), Feign `HTTP POST /v1/billing/{billingKey}` 25.0초가 `connection` 안에 있고, `update rentals/devices/payments`는 PG 응답 뒤 커밋 직전에 나간다
   - 남은 일·미확인: B·B-OSIV 조건은 아직 돌리지 않았다. k6 `dropped_iterations`(A에서 약 850)는 부하 생성기가 VU를 제때 못 만들어 보낸 부하가 준 것이라, 조건 비교 전에 `PRE_VUS`를 정해야 한다. 스레드 덤프 시각은 k6 컨테이너 기동만큼(약 1초) 어긋난다
+
+- 2026-12-06 **EXP-02 공식 측정 준비** (조건 C-NS 추가, 부하 생성기·스레드 덤프 보정)
+  - **C 조건의 원인 확인** (Spring Framework 7.1.0, Hibernate 7.4.15 소스)
+    - `@TransactionalEventListener(AFTER_COMMIT)`는 `TransactionalApplicationListenerSynchronization.PlatformSynchronization.afterCompletion(STATUS_COMMITTED)`에서 돈다. `AbstractPlatformTransactionManager.processCommit`의 순서는 `doCommit` → `triggerAfterCommit` → `triggerAfterCompletion`(여기서 리스너) → `cleanupAfterCompletion`(여기서 EntityManager·커넥션을 스레드에서 떼고 반납). 리스너가 도는 동안 `EntityManagerHolder`가 스레드에 묶여 있고 `isTransactionActive()`도 아직 true다
+    - 그래서 결제 서비스의 `TransactionTemplate`(REQUIRED)은 "진행 중인 트랜잭션"으로 보고 합류한다 (`JpaTransactionObject.hasTransaction()`). 새 트랜잭션이 아니므로 구간 끝에서 커밋하지 않는다
+    - Hibernate는 트랜잭션이 진행 중이 아니면(`!source.isTransactionInProgress()`) IDENTITY 키 엔티티의 INSERT를 미룬다 (`AbstractSaveEventListener`). 결제 엔티티의 id는 기본값 0인 채로 돌아오고, 다음 구간의 `findById(0)`이 비어 `PAYMENT_NOT_FOUND`가 난다. 미뤄진 INSERT는 끝내 실행되지 않는다 (공식 측정에서 트레이스로 확인할 것)
+    - afterCompletion에서 난 예외는 `TransactionSynchronizationUtils`가 로그만 남기고 삼킨다 (`TransactionSynchronization.afterCompletion` 문서: "logged but not propagated"). 반납 응답은 200
+  - **조건 C-NS 추가**: 리스너가 결제 호출을 `TransactionTemplate(PROPAGATION_NOT_SUPPORTED)`로 감싼다. 끝난 반납 트랜잭션을 보류(suspend: 스레드에서 EntityManager·커넥션 홀더를 떼어 둠)하고, 결제 서비스의 구간이 각자 새 트랜잭션을 연다
+    - Spring 문서(`TransactionSynchronization.afterCommit`)는 여기서 `PROPAGATION_REQUIRES_NEW`를 권한다. 하지만 결제 호출 전체를 REQUIRES_NEW로 감싸면 PG 호출이 새 트랜잭션 안에 들어가 A와 같아진다. 구간 트랜잭션을 살리려고 NOT_SUPPORTED를 골랐다
+    - 보류는 커넥션을 풀에 돌려주지 않는다 (홀더를 떼어 둘 뿐, 반납은 바깥 트랜잭션의 정리 단계에서). 그래서 반납 한 건이 커넥션을 두 개 쓰게 된다는 것이 재려는 점이다
+  - **예상과 다른 것** C-NS 시험 실행(1회, 공식 아님)에서 커넥션 풀이 교착 상태가 됐다
+    - 반납 후 5초 스레드 덤프: 요청 스레드 200개 중 184개가 `ConcurrentBag.borrow`, 그중 10개는 스택에 `SuspendingAfterCommitPaymentListener`가 있다. 반납 10건이 보류된 커넥션 10개를 쥔 채 결제 구간용 두 번째 커넥션을 기다리고, 풀에는 줄 커넥션이 없다. 아무도 진행하지 못하다가 30초 획득 시간 초과(이 실행에서 33건)로 풀린다
+    - 반납 20건 모두 약 30초, 그중 10건은 실패 응답. 끝난 뒤 대여 ACTIVE 10, ENDED 8, PAID 4, 결제 APPROVED 4·IN_PROGRESS 1
+    - PostgreSQL 쪽에서는 보류된 커넥션이 `idle`로 보인다 (커밋이 끝났으므로). `idle in transaction`은 최대 5개, 가장 긴 트랜잭션 0.07초. **DB만 보면 아무 이상이 없고 Hikari 지표와 스레드 덤프로만 보인다**
+  - **트러블슈팅** k6 `dropped_iterations`
+    - 증상: 스모크 A에서 약 850. 응답이 수십 초 막히면 일정 도착률을 지키려고 VU가 더 필요한데, `preAllocatedVUs` 50에서 도중에 VU를 만들며 못 따라갔다 (보낸 부하가 조건마다 달라진다)
+    - 해결: `PRE_VUS` 기본값 1000. A 시험 실행에서 `dropped_iterations` 0, VU 최대 1,811(시나리오 2개 합), k6 컨테이너 메모리 최대 약 536MiB, CPU는 시작 순간(VU 2,000개 생성) 145% 뒤로 10% 아래. 부하 생성기가 병목이 아니다. 실행마다 `docker-stats.csv`로 남긴다
+  - **트러블슈팅** 스레드 덤프가 늦게 찍힘 (관리 엔드포인트도 같이 막힌다)
+    - 증상: A 시험 실행에서 반납 후 +20초 덤프가 51.8초, +35초 덤프가 53.0초에 찍혔다
+    - 원인: `/actuator/threaddump`도 같은 Tomcat 커넥터의 요청 스레드에서 돈다. 요청 스레드 200개가 커넥션을 기다리며 다 막히면 덤프 요청도 Tomcat 작업 큐에서 기다린다. 장애 때 진단용 엔드포인트도 함께 못 쓴다는 뜻이다 (운영이면 관리 포트 분리 `management.server.port`를 검토할 근거)
+    - 해결: `docker exec <api-exp> jcmd 1 Thread.print -l`로 바꿨다 (JVM에 직접 붙음, 요청·완료 시각을 `run.log`에 남김). C-NS 시험 실행에서 요청→완료 0.6~0.8초
+  - Boot 4.2 Tomcat 기본값 (`spring-boot-tomcat` 4.2.0 `TomcatServerProperties`): `max-connections` 8192, `accept-count` 100, `threads.max` 200, `threads.max-queue-capacity` `Integer.MAX_VALUE`. A 시험 실행에서 `tomcat_connections_current` 최대 2,022 (요청 스레드 200개의 10배). 스레드를 못 받은 연결은 거부되지 않고 작업 큐에서 기다린다
