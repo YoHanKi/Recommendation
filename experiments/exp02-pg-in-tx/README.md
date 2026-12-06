@@ -41,7 +41,7 @@ flowchart LR
 | 대시보드 | `infra/observability/grafana/dashboards/exp02-connection-pool.json` → Grafana `EXP-02 커넥션 풀 고갈` (uid `exp02-pool`) |
 | 부하 스크립트 | `k6/seed.js`(시드), `k6/warmup.js`(워밍업), `k6/load.js`(본 부하) |
 | 실행 스크립트 | `run.sh` |
-| 캡처 설정 | `shots.json` → `tools/capture/capture.mjs` |
+| 분석·캡처 | `analyze.mjs`(요약), `evidence.mjs`(텍스트 근거), `trace-info.mjs`(트레이스 펼치기), `capture-run.mjs` + `shots.json`·`shots-otel-tour.json` → `tools/capture/capture.mjs` |
 
 ## 실행
 
@@ -95,7 +95,7 @@ STOP_AFTER=1 SKIP_BUILD=1 experiments/exp02-pg-in-tx/run.sh D        # 끝나고
 ### 요약
 
 ```bash
-node experiments/exp02-pg-in-tx/analyze.mjs experiments/exp02-pg-in-tx/runs/<run>...   # Prometheus(9090)가 떠 있어야 한다
+node experiments/exp02-pg-in-tx/analyze.mjs experiments/exp02-pg-in-tx/runs/<run>... [--commit <해시>]   # Prometheus(9090)·Grafana(3000)가 떠 있어야 한다
 ```
 
 실행마다 k6 지연·실패, Prometheus(Hikari·Tomcat·서버 지연·실행기·서킷), `pg_stat_activity` 스냅숏, 스레드 덤프 분류, 끝난 뒤 DB 상태를 뽑아
@@ -111,12 +111,24 @@ node experiments/exp02-pg-in-tx/analyze.mjs experiments/exp02-pg-in-tx/runs/<run
 
 ```bash
 cd tools/capture && npm ci && npm run setup    # 처음 한 번
-node capture.mjs ../../experiments/exp02-pg-in-tx/shots.json \
-  --meta ../../experiments/exp02-pg-in-tx/runs/<run>/meta.json \
-  --var traceId=<반납 트레이스 ID>
+node experiments/exp02-pg-in-tx/analyze.mjs experiments/exp02-pg-in-tx/runs/<run>        # analysis.json (상자 설명의 숫자)
+node experiments/exp02-pg-in-tx/capture-run.mjs experiments/exp02-pg-in-tx/runs/<run> [--only hikari,http-p99,...]
 ```
 
-`docs/assets/captures/phase03/<YYYYMMDD>-P13-<도구>-exp02-<내용>-<조건>.png`로 저장한다. 반납 구간(`returnAtMs` ~ +55초)에 빨간 상자를 그린다. 트레이스 ID를 주지 않으면 트레이스 캡처는 건너뛴다. 캡처 설정 형식은 `tools/capture/capture.mjs` 머리 주석 참고.
+- `capture-run.mjs`: 조건에 맞는 대표 트레이스를 Tempo에서 고르고(A: 가장 긴 반납·가장 긴 성공 주변 조회, C-NS: connection 스팬이 2개인 반납, B-OSIV: 1차 반납, 그 밖: 중앙값), `shots.json`의 캡처를 `tools/capture/capture.mjs`로 찍는다
+- `shots.json`: 대시보드 패널·개요, Tempo 트레이스(스팬 행의 시간 구간에 상자), Tempo 검색, Pyroscope wall(Top Table을 `ConcurrentBag.borrow|SynchronousMethodHandler.invoke`로 거름), Loki(Hikari 시간 초과 로그 + trace_id 링크). 시간 범위는 모든 조건에서 반납 30초 전 ~ 90초 뒤, 빨간 상자는 반납 ~ +55초로 같다
+- `shots-otel-tour.json`: 관측 도구 소개용 화면(PromQL Explore, SQL·Feign 스팬이 있는 평범한 트레이스, 로그 → 트레이스 링크, CPU 플레임 그래프). 파일 이름 `<YYYYMMDD>-otel-<도구>-<내용>.png`
+- 저장: `docs/assets/captures/phase03/<YYYYMMDD>-P13-<도구>-exp02-<내용>-<조건>.png`. 캡처 설정 형식은 `tools/capture/capture.mjs` 머리 주석 참고
+
+### 텍스트 근거와 트레이스
+
+```bash
+node experiments/exp02-pg-in-tx/evidence.mjs experiments/exp02-pg-in-tx/runs/<run>      # results/evidence/<조건>-<run>.txt
+node experiments/exp02-pg-in-tx/trace-info.mjs <traceId> [--sql]                          # 스팬 시작·길이·이벤트(초), SQL 앞 90자
+node experiments/exp02-pg-in-tx/trace-info.mjs --search '<TraceQL>' --start <초> --end <초>
+```
+
+`evidence.mjs`는 스레드 덤프 분류와 분류별 대표 스택, `pg_stat_activity` 스냅숏(`idle in transaction`이 가장 많은 순간, 반납 +10초), Loki의 Hikari 시간 초과·afterCompletion 예외 로그, 끝난 뒤 DB를 텍스트로 남긴다 (모니터링 가이드 8장). Tempo 검색 API는 앞자리 0을 뺀 트레이스 ID를 돌려줄 때가 있어 32자로 채워 쓴다.
 
 ## 주의
 

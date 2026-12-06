@@ -1,0 +1,189 @@
+{
+  "grafana": "http://localhost:3000",
+  "outDir": "../../docs/assets/captures/phase03",
+  "vars": {
+    "D": "${new Date(meta.startMs).toLocaleDateString(\"sv\").replaceAll(\"-\", \"\")}"
+  },
+  "defaults": {
+    "width": 1600,
+    "height": 900,
+    "theme": "light",
+    "from": "${meta.startMs}",
+    "to": "${meta.returnAtMs}"
+  },
+  "shots": [
+    {
+      "name": "${D}-otel-prometheus-explore-hikari",
+      "metrics": {
+        "expr": "hikaricp_connections_pending{job=\"whik-api-exp\"}",
+        "interval": "1s"
+      },
+      "width": 1700,
+      "height": 1000,
+      "waitFor": ".u-over",
+      "clip": "div[class*=\"exploreContainer\"]",
+      "boxes": [
+        {
+          "selector": ".monaco-editor",
+          "pad": 4,
+          "label": "PromQL"
+        },
+        {
+          "selector": ".u-over",
+          "pad": 2,
+          "label": "커넥션을 기다리는 요청 수 (Hikari pending, 1초 간격)"
+        }
+      ],
+      "from": "${promFrom}",
+      "to": "${promTo}"
+    },
+    {
+      "name": "${D}-otel-tempo-trace-nearby",
+      "trace": "${nearbyTrace}",
+      "width": 1900,
+      "height": 1000,
+      "waitFor": "text=connection",
+      "clip": "[data-testid=\"data-testid Panel header Trace\"]",
+      "boxes": [
+        {
+          "selector": "button[title$=\"::http get /api/v1/devices/nearby\"]",
+          "pad": 2,
+          "label": "HTTP 서버 스팬",
+          "labelPos": "right"
+        },
+        {
+          "selector": "button[title$=\"::connection\"]",
+          "pad": 2,
+          "label": "커넥션 스팬 (획득~반납)",
+          "labelPos": "right"
+        },
+        {
+          "selector": "button[title$=\"::query\"]",
+          "pad": 2,
+          "label": "SQL 스팬",
+          "labelPos": "right"
+        }
+      ]
+    },
+    {
+      "name": "${D}-otel-tempo-trace-card-registration",
+      "trace": "${cardTrace}",
+      "width": 1900,
+      "height": 1500,
+      "waitFor": "text=connection",
+      "clip": "[data-testid=\"data-testid Panel header Trace\"]",
+      "steps": [
+        {
+          "click": "button[title$=\"::query\"] >> nth=2"
+        },
+        {
+          "wait": 1500
+        }
+      ],
+      "boxes": [
+        {
+          "selector": "button[title$=\"::HTTP POST\"]",
+          "pad": 2,
+          "label": "Feign 스팬: PG 빌링키 발급 (커넥션 반납 뒤)",
+          "labelPos": "right"
+        },
+        {
+          "selector": "button[title$=\"::connection\"]",
+          "max": 2,
+          "pad": 2,
+          "label": "트랜잭션 구간",
+          "labelPos": "right"
+        },
+        {
+          "selector": "text=/^insert into payment_methods/",
+          "pad": 4,
+          "label": "SQL 문장 (바인드 값 없이 ?)",
+          "labelPos": "right"
+        }
+      ]
+    },
+    {
+      "name": "${D}-otel-loki-log-trace-link",
+      "logs": {
+        "expr": "{service_name=\"whik-api-exp\"} |= \"Connection is not available\""
+      },
+      "from": "${logFrom}",
+      "to": "${logTo}",
+      "width": 1700,
+      "height": 1300,
+      "waitFor": "text=Connection is not available",
+      "steps": [
+        {
+          "click": "[data-testid=\"data-testid Log line menu button\"]"
+        },
+        {
+          "wait": 500
+        },
+        {
+          "click": "[role=menuitem]:has-text(\"Show log details\")"
+        },
+        {
+          "wait": 2000
+        }
+      ],
+      "clip": "div[class*=\"exploreContainer\"]",
+      "boxes": [
+        {
+          "selector": ".monaco-editor",
+          "pad": 3,
+          "label": "LogQL: 서비스 라벨 + 문자열 필터"
+        },
+        {
+          "selector": "text=/request timed out after 30000ms/ >> nth=0",
+          "pad": 3,
+          "label": "로그 줄"
+        },
+        {
+          "selector": "text=/Trace: [0-9a-f]+/",
+          "pad": 4,
+          "label": "trace_id → Tempo 트레이스로 이동",
+          "labelPos": "right"
+        }
+      ]
+    },
+    {
+      "name": "${D}-otel-pyroscope-flame-cpu",
+      "profile": {
+        "type": "process_cpu:cpu:nanoseconds:cpu:nanoseconds",
+        "selector": "{service_name=\"whik-api-exp\", run=\"${meta.runId}\"}"
+      },
+      "width": 1900,
+      "height": 1100,
+      "clip": "main[class*=\"exploreMain\"]",
+      "boxes": [
+        {
+          "selector": "text=Symbol",
+          "pad": 6,
+          "label": "함수별 CPU 시간 표",
+          "labelPos": "right"
+        },
+        {
+          "x": 0.503,
+          "y": 0.118,
+          "w": 0.49,
+          "h": 0.03,
+          "label": "플레임 그래프: 막대 폭 = CPU 시간, 아래로 갈수록 호출 깊이"
+        },
+        {
+          "x": 0.503,
+          "y": 0.205,
+          "w": 0.2,
+          "h": 0.16,
+          "label": "JIT 컴파일 (C2)"
+        },
+        {
+          "x": 0.77,
+          "y": 0.17,
+          "w": 0.225,
+          "h": 0.81,
+          "label": "요청 처리 (Tomcat → Spring → Hibernate)"
+        }
+      ]
+    }
+  ]
+}

@@ -2,18 +2,38 @@
   "grafana": "http://localhost:3000",
   "outDir": "../../docs/assets/captures/phase03",
   "vars": {
-    "D": "${new Date(meta.startMs).toLocaleDateString(\"sv\").replaceAll(\"-\", \"\")}"
+    "D": "${new Date(meta.startMs).toLocaleDateString(\"sv\").replaceAll(\"-\", \"\")}",
+    "C": "${meta.condition}",
+    "R0": "${meta.returnAtMs}",
+    "R1": "${meta.returnAtMs + 55000}"
   },
   "defaults": {
-    "width": 1200,
-    "height": 520,
+    "width": 1400,
+    "height": 460,
     "theme": "light",
-    "from": "${meta.startMs - 10000}",
-    "to": "${meta.endMs + 10000}"
+    "from": "${meta.returnAtMs - 30000}",
+    "to": "${meta.returnAtMs + 90000}"
   },
   "shots": [
     {
-      "name": "${D}-P13-grafana-exp02-hikari-${meta.condition}",
+      "name": "${D}-P13-grafana-exp02-overview-${C}",
+      "url": "/d/exp02-pool/_?orgId=1&from=${meta.returnAtMs - 30000}&to=${meta.returnAtMs + 90000}&kiosk&theme=light",
+      "width": 1600,
+      "height": 1560,
+      "settleMs": 4000,
+      "boxes": [
+        {
+          "time": [
+            "${R0}",
+            "${R1}"
+          ],
+          "all": true,
+          "label": "반납 20건 (${C})"
+        }
+      ]
+    },
+    {
+      "name": "${D}-P13-grafana-exp02-hikari-${C}",
       "panel": {
         "dashboard": "exp02-pool",
         "id": 1
@@ -21,47 +41,31 @@
       "boxes": [
         {
           "time": [
-            "${meta.returnAtMs}",
-            "${meta.returnAtMs + 55000}"
+            "${R0}",
+            "${R1}"
           ],
-          "label": "반납 ${meta.params.n}건 (${meta.condition})"
+          "label": "반납 20건 시작 → pending 최대 ${a.prom.hikariPendingMax}"
         }
       ]
     },
     {
-      "name": "${D}-P13-grafana-exp02-acquire-${meta.condition}",
+      "name": "${D}-P13-grafana-exp02-timeouts-${C}",
       "panel": {
         "dashboard": "exp02-pool",
-        "id": 3
+        "id": 2
       },
       "boxes": [
         {
           "time": [
-            "${meta.returnAtMs}",
-            "${meta.returnAtMs + 55000}"
+            "${R0}",
+            "${R1}"
           ],
-          "label": "반납 ${meta.params.n}건"
+          "label": "획득 시간 초과 ${a.prom.hikariTimeouts}건"
         }
       ]
     },
     {
-      "name": "${D}-P13-grafana-exp02-usage-${meta.condition}",
-      "panel": {
-        "dashboard": "exp02-pool",
-        "id": 4
-      },
-      "boxes": [
-        {
-          "time": [
-            "${meta.returnAtMs}",
-            "${meta.returnAtMs + 55000}"
-          ],
-          "label": "반납 ${meta.params.n}건"
-        }
-      ]
-    },
-    {
-      "name": "${D}-P13-grafana-exp02-tomcat-${meta.condition}",
+      "name": "${D}-P13-grafana-exp02-tomcat-${C}",
       "panel": {
         "dashboard": "exp02-pool",
         "id": 5
@@ -69,15 +73,15 @@
       "boxes": [
         {
           "time": [
-            "${meta.returnAtMs}",
-            "${meta.returnAtMs + 55000}"
+            "${R0}",
+            "${R1}"
           ],
-          "label": "반납 ${meta.params.n}건"
+          "label": "요청 스레드 busy 최대 ${a.prom.tomcatBusyMax}"
         }
       ]
     },
     {
-      "name": "${D}-P13-grafana-exp02-http-p99-${meta.condition}",
+      "name": "${D}-P13-grafana-exp02-http-p99-${C}",
       "panel": {
         "dashboard": "exp02-pool",
         "id": 6
@@ -85,47 +89,15 @@
       "boxes": [
         {
           "time": [
-            "${meta.returnAtMs}",
-            "${meta.returnAtMs + 55000}"
+            "${R0}",
+            "${R1}"
           ],
-          "label": "반납 ${meta.params.n}건"
+          "label": "주변 조회 서버 max ${a.prom.serverMaxMs.nearby >= 1000 ? Math.round(a.prom.serverMaxMs.nearby / 100) / 10 + \"초\" : Math.round(a.prom.serverMaxMs.nearby) + \"ms\"}"
         }
       ]
     },
     {
-      "name": "${D}-P13-grafana-exp02-http-errors-${meta.condition}",
-      "panel": {
-        "dashboard": "exp02-pool",
-        "id": 8
-      },
-      "boxes": [
-        {
-          "time": [
-            "${meta.returnAtMs}",
-            "${meta.returnAtMs + 55000}"
-          ],
-          "label": "반납 ${meta.params.n}건"
-        }
-      ]
-    },
-    {
-      "name": "${D}-P13-grafana-exp02-pg-client-${meta.condition}",
-      "panel": {
-        "dashboard": "exp02-pool",
-        "id": 9
-      },
-      "boxes": [
-        {
-          "time": [
-            "${meta.returnAtMs}",
-            "${meta.returnAtMs + 55000}"
-          ],
-          "label": "반납 ${meta.params.n}건"
-        }
-      ]
-    },
-    {
-      "name": "${D}-P13-grafana-exp02-pg-activity-${meta.condition}",
+      "name": "${D}-P13-grafana-exp02-pg-activity-${C}",
       "panel": {
         "dashboard": "exp02-pool",
         "id": 10
@@ -133,15 +105,31 @@
       "boxes": [
         {
           "time": [
-            "${meta.returnAtMs}",
-            "${meta.returnAtMs + 55000}"
+            "${R0}",
+            "${R1}"
           ],
-          "label": "반납 ${meta.params.n}건"
+          "label": "idle in transaction 최대 ${a.pg.idleInTxMax}"
         }
       ]
     },
     {
-      "name": "${D}-P13-grafana-exp02-circuit-${meta.condition}",
+      "name": "${D}-P13-grafana-exp02-jvm-threads-${C}",
+      "panel": {
+        "dashboard": "exp02-pool",
+        "id": 13
+      },
+      "boxes": [
+        {
+          "time": [
+            "${R0}",
+            "${R1}"
+          ],
+          "label": "반납 20건"
+        }
+      ]
+    },
+    {
+      "name": "${D}-P13-grafana-exp02-circuit-${C}",
       "panel": {
         "dashboard": "exp02-pool",
         "id": 15
@@ -149,15 +137,16 @@
       "boxes": [
         {
           "time": [
-            "${meta.returnAtMs}",
-            "${meta.returnAtMs + 55000}"
+            "${R0}",
+            "${R1}"
           ],
-          "label": "반납 ${meta.params.n}건"
+          "label": "반납 20건 → 서킷 열림 +${a.prom.cbOpenedAtSecFromReturn}초 (느린 호출 비율)"
         }
-      ]
+      ],
+      "height": 600
     },
     {
-      "name": "${D}-P13-grafana-exp02-async-executor-${meta.condition}",
+      "name": "${D}-P13-grafana-exp02-async-executor-${C}",
       "panel": {
         "dashboard": "exp02-pool",
         "id": 17
@@ -165,32 +154,252 @@
       "boxes": [
         {
           "time": [
-            "${meta.returnAtMs}",
-            "${meta.returnAtMs + 55000}"
+            "${R0}",
+            "${R1}"
           ],
-          "label": "반납 ${meta.params.n}건"
+          "label": "반납 20건"
         }
       ]
     },
     {
-      "name": "${D}-P13-tempo-exp02-return-trace-${meta.condition}",
-      "trace": "${traceId}",
-      "width": 1600,
-      "height": 1100,
-      "waitFor": "text=connection",
-      "clip": "[data-testid=\"data-testid panel content\"]",
-      "boxes": []
-    },
-    {
-      "name": "${D}-P13-pyroscope-exp02-wall-${meta.condition}",
+      "name": "${D}-P13-pyroscope-exp02-wall-${C}",
       "profile": {
         "type": "wall:wall:nanoseconds:wall:nanoseconds",
         "selector": "{service_name=\"whik-api-exp\", run=\"${meta.runId}\"}"
       },
-      "width": 1600,
-      "height": 1000,
+      "width": 1900,
+      "height": 1200,
       "from": "${meta.returnAtMs}",
-      "to": "${meta.returnAtMs + 60000}"
+      "to": "${meta.returnAtMs + 60000}",
+      "clip": "main[class*=\"exploreMain\"]",
+      "steps": [
+        {
+          "fill": [
+            "input[placeholder=\"Search...\"]",
+            "ConcurrentBag.borrow|SynchronousMethodHandler.invoke"
+          ]
+        },
+        {
+          "wait": 1500
+        }
+      ],
+      "boxes": [
+        {
+          "selector": "[role=\"row\"]:has-text(\"ConcurrentBag.borrow\")",
+          "pad": 2,
+          "label": "커넥션 대기 (Hikari)",
+          "labelPos": "right"
+        },
+        {
+          "selector": "[role=\"row\"]:has-text(\"SynchronousMethodHandler.invoke\")",
+          "pad": 2,
+          "label": "PG 호출 (Feign)",
+          "labelPos": "right"
+        }
+      ]
+    },
+    {
+      "name": "${D}-P13-tempo-exp02-return-trace-A",
+      "trace": "${t.traceId}",
+      "from": "${meta.startMs}",
+      "to": "${meta.endMs + 120000}",
+      "width": 1900,
+      "height": 1900,
+      "waitFor": "text=connection",
+      "clip": "[data-testid=\"data-testid Panel header Trace\"]",
+      "boxes": [
+        {
+          "span": "connection",
+          "t": [
+            "0",
+            "${t.spans.filter(s=>s.name==='connection')[0].events.find(e=>e.name==='acquired').at}"
+          ],
+          "total": "${t.total}",
+          "label": "커넥션 대기 ${Math.round(t.spans.filter(s=>s.name==='connection')[0].events.find(e=>e.name==='acquired').at*10)/10}초 (풀이 비어 있음)"
+        },
+        {
+          "span": "HTTP POST",
+          "t": [
+            "${t.spans.find(s=>s.name==='HTTP POST').start}",
+            "${t.spans.find(s=>s.name==='HTTP POST').end}"
+          ],
+          "total": "${t.total}",
+          "label": "PG 승인 ${Math.round(t.spans.find(s=>s.name==='HTTP POST').duration*10)/10}초 (커넥션을 쥔 채)"
+        }
+      ]
+    },
+    {
+      "name": "${D}-P13-tempo-exp02-return-trace-C-NS",
+      "trace": "${t.traceId}",
+      "from": "${meta.startMs}",
+      "to": "${meta.endMs + 120000}",
+      "width": 1900,
+      "height": 1700,
+      "waitFor": "text=connection",
+      "clip": "[data-testid=\"data-testid Panel header Trace\"]",
+      "boxes": [
+        {
+          "span": "connection",
+          "nth": 0,
+          "t": [
+            "${t.spans.filter(s=>s.name==='connection')[0].events.find(e=>e.name==='commit').at}",
+            "${t.spans.filter(s=>s.name==='connection')[0].end}"
+          ],
+          "total": "${t.total}",
+          "label": "커밋 뒤에도 반납 트랜잭션 커넥션을 쥠 (${Math.round((t.spans.filter(s=>s.name==='connection')[0].end-t.spans.filter(s=>s.name==='connection')[0].events.find(e=>e.name==='commit').at)*10)/10}초)"
+        },
+        {
+          "span": "connection",
+          "nth": 1,
+          "t": [
+            "${t.spans.filter(s=>s.name==='connection')[1].start}",
+            "${t.spans.filter(s=>s.name==='connection')[1].end}"
+          ],
+          "total": "${t.total}",
+          "label": "결제 구간: 두 번째 커넥션 대기 ${Math.round(t.spans.filter(s=>s.name==='connection')[1].duration*10)/10}초"
+        }
+      ]
+    },
+    {
+      "name": "${D}-P13-tempo-exp02-return-trace-D",
+      "trace": "${t.traceId}",
+      "from": "${meta.startMs}",
+      "to": "${meta.endMs + 120000}",
+      "width": 1900,
+      "height": 1300,
+      "waitFor": "text=connection",
+      "clip": "[data-testid=\"data-testid Panel header Trace\"]",
+      "boxes": [
+        {
+          "span": "connection",
+          "t": [
+            "0",
+            "${t.spans.filter(s=>s.name==='connection')[0].end}"
+          ],
+          "total": "${t.total}",
+          "label": "반납 ${Math.round(t.total*1000)}ms, 커밋하고 커넥션 반납 (결제는 @Async)"
+        }
+      ]
+    },
+    {
+      "name": "${D}-P13-tempo-exp02-search-D",
+      "trace": "{resource.service.name=\"whik-api-exp\" && (name=~\"http post /experiments.*\" || name=\"HTTP POST\")}",
+      "from": "${meta.returnAtMs - 5000}",
+      "to": "${meta.returnAtMs + 110000}",
+      "width": 1700,
+      "height": 1400,
+      "waitFor": "text=HTTP POST",
+      "clip": "div[class*=\"exploreContainer\"]",
+      "boxes": [
+        {
+          "selector": "[role=\"row\"]:has-text(\"HTTP POST\")",
+          "union": true,
+          "pad": 1,
+          "label": "결제 PG 호출(25초): 반납과 다른 트레이스, @Async 스레드 8개라 8건씩 차례로"
+        },
+        {
+          "selector": "[role=\"row\"]:has-text(\"http post /experiments\")",
+          "union": true,
+          "pad": 1,
+          "label": "반납: 수십 ms"
+        }
+      ]
+    },
+    {
+      "name": "${D}-P13-tempo-exp02-return-trace-B-OSIV",
+      "trace": "${t.traceId}",
+      "from": "${meta.startMs}",
+      "to": "${meta.endMs + 120000}",
+      "width": 1900,
+      "height": 1900,
+      "waitFor": "text=connection",
+      "clip": "[data-testid=\"data-testid Panel header Trace\"]",
+      "boxes": [
+        {
+          "span": "connection",
+          "t": [
+            "${t.spans.filter(s=>s.name==='connection')[0].events.find(e=>e.name==='commit').at}",
+            "${t.spans.filter(s=>s.name==='connection')[0].end}"
+          ],
+          "total": "${t.total}",
+          "label": "반납 커밋 뒤에도 커넥션을 쥠 (OSIV, ${Math.round((t.spans.filter(s=>s.name==='connection')[0].end-t.spans.filter(s=>s.name==='connection')[0].events.find(e=>e.name==='commit').at)*10)/10}초)"
+        },
+        {
+          "span": "HTTP POST",
+          "t": [
+            "${t.spans.find(s=>s.name==='HTTP POST').start}",
+            "${t.spans.find(s=>s.name==='HTTP POST').end}"
+          ],
+          "total": "${t.total}",
+          "label": "PG 승인 ${Math.round(t.spans.find(s=>s.name==='HTTP POST').duration*10)/10}초 (트랜잭션 밖이지만 커넥션은 쥔 채)"
+        }
+      ]
+    },
+    {
+      "name": "${D}-P13-tempo-exp02-nearby-trace-${C}",
+      "trace": "${t.traceId}",
+      "from": "${meta.startMs}",
+      "to": "${meta.endMs + 120000}",
+      "width": 1900,
+      "height": 1000,
+      "waitFor": "text=connection",
+      "clip": "[data-testid=\"data-testid Panel header Trace\"]",
+      "boxes": [
+        {
+          "span": "connection",
+          "t": [
+            "0",
+            "${t.spans.filter(s=>s.name==='connection')[0].events.find(e=>e.name==='acquired').at}"
+          ],
+          "total": "${t.total}",
+          "label": "주변 조회: 커넥션 대기 ${Math.round(t.spans.filter(s=>s.name==='connection')[0].events.find(e=>e.name==='acquired').at*10)/10}초"
+        },
+        {
+          "selector": "button[title$=\"::query\"]",
+          "pad": 2,
+          "label": "쿼리 자체는 1ms 미만",
+          "labelPos": "right"
+        }
+      ]
+    },
+    {
+      "name": "${D}-P13-loki-exp02-hikari-timeout-${C}",
+      "logs": {
+        "expr": "{service_name=\"whik-api-exp\"} |= \"Connection is not available\""
+      },
+      "from": "${meta.returnAtMs + 20000}",
+      "to": "${meta.returnAtMs + 50000}",
+      "width": 1700,
+      "height": 1300,
+      "waitFor": "text=Connection is not available",
+      "steps": [
+        {
+          "click": "[data-testid=\"data-testid Log line menu button\"]"
+        },
+        {
+          "wait": 500
+        },
+        {
+          "click": "[role=menuitem]:has-text(\"Show log details\")"
+        },
+        {
+          "wait": 2000
+        }
+      ],
+      "clip": "div[class*=\"exploreContainer\"]",
+      "boxes": [
+        {
+          "selector": "text=/request timed out after 30000ms/ >> nth=0",
+          "pad": 3,
+          "label": "30초 기다리다 실패: total=10, active=10, idle=0"
+        },
+        {
+          "selector": "text=/Trace: [0-9a-f]+/",
+          "pad": 4,
+          "label": "trace_id → 실패한 요청의 트레이스",
+          "labelPos": "right"
+        }
+      ]
     }
   ]
 }
