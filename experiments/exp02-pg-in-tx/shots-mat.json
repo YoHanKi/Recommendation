@@ -1,0 +1,101 @@
+{
+  "outDir": "../../docs/assets/captures/phase03",
+  "vars": {
+    "D": "20261206",
+    "C": "A",
+    "M": "file:///C:/(run 폴더 절대 경로)/mat-Leak_Suspects"
+  },
+  "defaults": {
+    "width": 1400,
+    "height": 1000,
+    "theme": "light",
+    "settleMs": 800
+  },
+  "shots": [
+    {
+      "name": "${D}-P13-mat-exp02-suspects-${C}",
+      "url": "${M}/index.html",
+      "height": 1150,
+      "boxes": [
+        {
+          "x": 120,
+          "y": 215,
+          "w": 480,
+          "h": 345,
+          "label": "덤프 시점 살아 있는 힙 122.9MB (반납 +20초, 덤프가 Full GC 뒤에 뜬다)",
+          "labelPos": "right"
+        },
+        {
+          "selector": "p:has-text(\"NioSocketWrapper\")",
+          "pad": 4,
+          "label": "의심 1: 열린 연결 1,996개의 소켓 버퍼 (k6 VU keep-alive)",
+          "labelPos": "right"
+        }
+      ]
+    },
+    {
+      "name": "${D}-P13-mat-exp02-dominator-${C}",
+      "url": "${M}/pages/Top_Consumers6.html",
+      "height": 910,
+      "steps": [
+        {
+          "click": "#i9 a"
+        },
+        {
+          "click": "#i11 a"
+        },
+        {
+          "click": "#i12 a"
+        },
+        {
+          "wait": 500
+        }
+      ],
+      "boxes": [
+        {
+          "selector": "#exp12 tr:has-text(\"NioEndpoint$NioSocketWrapper\")",
+          "pad": 1,
+          "label": "연결 1,996개: 34.3MB (26.6%)",
+          "labelPos": "right"
+        },
+        {
+          "selector": "#exp12 tr:has-text(\"org.apache.catalina.connector.Response\")",
+          "pad": 1,
+          "label": "처리 중 요청 200개",
+          "labelPos": "right"
+        },
+        {
+          "selector": "#exp12 tr:has-text(\"org.apache.catalina.connector.Request\")",
+          "pad": 1,
+          "label": "처리 중 요청 200개",
+          "labelPos": "right"
+        },
+        {
+          "selector": "#exp12 tr:has-text(\"org.apache.tomcat.util.threads.TaskThread\")",
+          "pad": 1,
+          "label": "요청 스레드 202개",
+          "labelPos": "right"
+        }
+      ]
+    },
+    {
+      "name": "${D}-P13-mat-exp02-histogram-${C}",
+      "url": "${M}/pages/Class_Histogram7.html",
+      "height": 1000,
+      "boxes": [
+        {
+          "selector": "tr:has-text(\"NioEndpoint$NioSocketWrapper\")",
+          "pad": 1,
+          "label": "연결마다 소켓 버퍼 묶음 (retained 34.3MB)",
+          "labelPos": "right"
+        },
+        {
+          "selector": "tr:has-text(\"SocketBufferHandler\")",
+          "pad": 1,
+          "label": "읽기·쓰기 버퍼 (byte[] 약 16KB씩)",
+          "labelPos": "right"
+        }
+      ]
+    }
+  ]
+}

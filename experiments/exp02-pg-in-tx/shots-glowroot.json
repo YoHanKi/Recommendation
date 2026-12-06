@@ -1,0 +1,145 @@
+{
+  "outDir": "../../docs/assets/captures/phase03",
+  "vars": {
+    "D": "20261206",
+    "P": "before",
+    "F": "0",
+    "T": "0"
+  },
+  "defaults": {
+    "width": 1400,
+    "height": 1500,
+    "theme": "light",
+    "settleMs": 2500
+  },
+  "shots": [
+    {
+      "name": "${D}-P13-glowroot-exp02-heap-histogram-${P}-A",
+      "url": "http://localhost:4000/jvm/heap-histogram",
+      "waitFor": "table.gt-heap-histogram-table tbody tr",
+      "clip": ".gt-main-column",
+      "boxes": [
+        {
+          "selector": "tr:has(:text-is(\"byte[]\"))",
+          "pad": 1,
+          "label": "byte[] (소켓·요청 버퍼)"
+        },
+        {
+          "selector": "tr:has(:text-is(\"char[]\"))",
+          "pad": 1,
+          "label": "char[] (요청 처리기 문자 버퍼)"
+        }
+      ]
+    },
+    {
+      "name": "${D}-P13-glowroot-exp02-heap-histogram-tomcat-${P}-A",
+      "url": "http://localhost:4000/jvm/heap-histogram?sort-attribute=count&sort-direction=desc",
+      "waitFor": "table.gt-heap-histogram-table tbody tr",
+      "clip": ".gt-main-column",
+      "height": 1100,
+      "steps": [
+        {
+          "fill": [
+            "input[placeholder=\"Filter by class name\"]",
+            "org.apache."
+          ]
+        },
+        {
+          "wait": 1500
+        }
+      ],
+      "boxes": [
+        {
+          "selector": "tr:has(:text-is(\"org.apache.tomcat.util.net.NioEndpoint$SocketProcessor\"))",
+          "pad": 1,
+          "label": "스레드를 기다리는 요청 (작업 큐)"
+        },
+        {
+          "selector": "tr:has(:text-is(\"org.apache.coyote.http11.Http11Processor\"))",
+          "pad": 1,
+          "label": "처리 중 요청 = 요청 스레드 수"
+        },
+        {
+          "selector": "tr:has(:text-is(\"org.apache.tomcat.util.net.NioEndpoint$NioSocketWrapper\"))",
+          "pad": 1,
+          "label": "열린 연결 (k6 VU keep-alive)"
+        }
+      ]
+    },
+    {
+      "name": "${D}-P13-glowroot-exp02-heap-histogram-queue-${P}-A",
+      "url": "http://localhost:4000/jvm/heap-histogram?sort-attribute=count&sort-direction=desc",
+      "waitFor": "table.gt-heap-histogram-table tbody tr",
+      "clip": ".gt-main-column",
+      "height": 900,
+      "steps": [
+        {
+          "fill": [
+            "input[placeholder=\"Filter by class name\"]",
+            "Queue"
+          ]
+        },
+        {
+          "wait": 1500
+        }
+      ],
+      "boxes": [
+        {
+          "selector": "tr:has(:text-is(\"java.util.concurrent.LinkedBlockingQueue$Node\"))",
+          "pad": 1,
+          "label": "Tomcat 작업 큐(TaskQueue)의 칸"
+        },
+        {
+          "selector": "tr:has(:text-is(\"java.util.concurrent.LinkedTransferQueue$DualNode\"))",
+          "pad": 1,
+          "label": "Hikari 대기(SynchronousQueue)의 칸"
+        }
+      ]
+    },
+    {
+      "name": "${D}-P13-glowroot-exp02-thread-dump-${P}-A",
+      "url": "http://localhost:4000/jvm/thread-dump",
+      "waitFor": "text=Thread dump",
+      "height": 1300,
+      "settleMs": 4000
+    },
+    {
+      "name": "${D}-P13-glowroot-exp02-transaction-return-A",
+      "url": "http://localhost:4000/transaction/average?transaction-type=Web&transaction-name=%2Fexperiments%2Frentals%2F*%2Freturn&from=${F}&to=${T}",
+      "waitFor": "text=Breakdown",
+      "height": 1300,
+      "settleMs": 3000,
+      "boxes": [
+        {
+          "selector": "tr:has(:text-is(\"jdbc get connection\"))",
+          "pad": 1,
+          "label": "커넥션 획득 대기 (Glowroot 타이머)"
+        },
+        {
+          "selector": "tr:has(:text-is(\"http client\"))",
+          "pad": 1,
+          "label": "PG 호출"
+        }
+      ]
+    },
+    {
+      "name": "${D}-P13-glowroot-exp02-transaction-nearby-A",
+      "url": "http://localhost:4000/transaction/average?transaction-type=Web&transaction-name=%2Fapi%2Fv1%2Fdevices%2Fnearby&from=${F}&to=${T}",
+      "waitFor": "text=Breakdown",
+      "height": 1300,
+      "settleMs": 3000,
+      "boxes": [
+        {
+          "selector": "tr:has(:text-is(\"jdbc get connection\"))",
+          "pad": 1,
+          "label": "커넥션 획득 대기 (Glowroot 타이머)"
+        },
+        {
+          "selector": "tr:has(:text-is(\"http client\"))",
+          "pad": 1,
+          "label": "PG 호출"
+        }
+      ]
+    }
+  ]
+}

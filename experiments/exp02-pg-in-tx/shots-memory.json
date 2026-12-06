@@ -1,0 +1,55 @@
+{
+  "grafana": "http://localhost:3000",
+  "outDir": "../../docs/assets/captures/phase03",
+  "vars": {
+    "D": "${new Date(meta.startMs).toLocaleDateString(\"sv\").replaceAll(\"-\", \"\")}",
+    "C": "${meta.condition}"
+  },
+  "defaults": {
+    "width": 1900,
+    "height": 1200,
+    "theme": "light",
+    "from": "${meta.returnAtMs}",
+    "to": "${meta.returnAtMs + 60000}"
+  },
+  "shots": [
+    {
+      "name": "${D}-P13-pyroscope-exp02-alloc-${C}",
+      "profile": {
+        "type": "memory:alloc_in_new_tlab_bytes:bytes:space:bytes",
+        "selector": "{service_name=\"whik-api-exp\", run=\"${meta.runId}\"}"
+      },
+      "clip": "main[class*=\"exploreMain\"]",
+      "boxes": [
+        {
+          "selector": "[role=\"row\"]:has-text(\"reflect/Method.copy\")",
+          "pad": 2,
+          "label": "맨 끝 프레임은 할당한 메서드 (할당된 클래스 이름이 아니다)",
+          "labelPos": "right"
+        },
+        {
+          "selector": "[role=\"row\"]:has-text(\"MethodExecutionContext\")",
+          "pad": 2,
+          "label": "SQL 스팬 계측(datasource-proxy)의 컨텍스트 객체",
+          "labelPos": "right"
+        }
+      ]
+    },
+    {
+      "name": "${D}-P13-pyroscope-exp02-live-${C}",
+      "profile": {
+        "type": "memory:live:count:objects:count",
+        "selector": "{service_name=\"whik-api-exp\", run=\"${meta.runId}\"}"
+      },
+      "clip": "main[class*=\"exploreMain\"]",
+      "boxes": [
+        {
+          "selector": "[role=\"row\"]:has-text(\"okio/Segment\")",
+          "pad": 2,
+          "label": "살아 있는 표본 1위 = Pyroscope 에이전트 자신의 업로드 버퍼",
+          "labelPos": "right"
+        }
+      ]
+    }
+  ]
+}
