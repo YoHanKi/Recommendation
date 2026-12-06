@@ -25,6 +25,9 @@ dependencies {
     implementation(libs.opentelemetry.logback.appender)
     // PG 호출(OpenFeign)의 http.client.requests 지표·클라이언트 스팬. 없으면 Spring Cloud OpenFeign이 계측을 켜지 않는다
     implementation("io.github.openfeign:feign-micrometer")
+    // SQL(JDBC) 스팬: 커넥션 획득~반납(connection), 쿼리(query), 결과 읽기(result-set). Boot 기본 계측에 없다.
+    // DataSource를 프록시로 감싼다. 바인드 파라미터 값은 기록하지 않는다 (application.yml jdbc.*)
+    implementation(libs.datasource.micrometer.spring.boot)
     runtimeOnly("org.postgresql:postgresql")
 
     // bootRun 시 루트의 compose.yaml(PostgreSQL)을 자동으로 띄운다

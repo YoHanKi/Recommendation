@@ -65,6 +65,14 @@ management:
       # 로컬·측정용. 운영은 트래픽에 맞춰 낮춘다 (기본 0.1)
       probability: 1.0
 
+# SQL 스팬 (datasource-micrometer). 쿼리 문장은 ?자리표시자 그대로 스팬에 남는다.
+# 바인드 값에는 암호문·블라인드 인덱스·빌링키 같은 개인정보·결제정보가 들어가므로 남기지 않는다 (기본값이 false지만 명시해 둔다)
+jdbc:
+  datasource-proxy:
+    include-parameter-values: false
+    query:
+      enable-logging: false
+
 # API 문서: /swagger-ui.html, /v3/api-docs. 운영에서 노출할지는 배포 때 정한다
 springdoc:
   default-produces-media-type: application/json
