@@ -333,3 +333,20 @@
     - 원인: `/actuator/threaddump`도 같은 Tomcat 커넥터의 요청 스레드에서 돈다. 요청 스레드 200개가 커넥션을 기다리며 다 막히면 덤프 요청도 Tomcat 작업 큐에서 기다린다. 장애 때 진단용 엔드포인트도 함께 못 쓴다는 뜻이다 (운영이면 관리 포트 분리 `management.server.port`를 검토할 근거)
     - 해결: `docker exec <api-exp> jcmd 1 Thread.print -l`로 바꿨다 (JVM에 직접 붙음, 요청·완료 시각을 `run.log`에 남김). C-NS 시험 실행에서 요청→완료 0.6~0.8초
   - Boot 4.2 Tomcat 기본값 (`spring-boot-tomcat` 4.2.0 `TomcatServerProperties`): `max-connections` 8192, `accept-count` 100, `threads.max` 200, `threads.max-queue-capacity` `Integer.MAX_VALUE`. A 시험 실행에서 `tomcat_connections_current` 최대 2,022 (요청 스레드 200개의 10배). 스레드를 못 받은 연결은 거부되지 않고 작업 큐에서 기다린다
+  - **예상과 다른 것** lgtm 이미지의 기본 JVM 대시보드(`JVM Overview (OpenTelemetry)`)가 비어 있다
+    - 패널 질의(Grafana API로 확인)가 OpenTelemetry 시맨틱 규약 이름·라벨을 기대한다: `http_server_request_duration_seconds_*`, `jvm_cpu_recent_utilization`, `jvm_memory_used{jvm_memory_type="heap"}`, 그리고 모두 `sum by (instance)`·`instance=~"$instance"`. 앱은 Micrometer 이름(`http_server_requests_milliseconds_*`, `jvm_memory_used_bytes{area, id}`)을 OTLP로 내보내고, 시계열에 `instance` 라벨이 없다 (`job`, `service_name`만). 이름이 겹치는 `jvm_threads_live`도 Instance 변수가 비어 그려지지 않는 것으로 보인다 (추정)
+    - JVM 지표는 EXP-02 대시보드 13·14번 패널(우리 이름 기준)과 Explore에서 본다. OTel 자바 에이전트로 바꾸면 기본 대시보드가 채워질 것으로 보이지만 비교하지 않았다
+
+- 2026-12-06 **EXP-02 공식 측정** (조건 6개 × 3회 + 보충 2회, 커밋 `a381b73`, 결과·해석은 [EXP-02](experiments/EXP-02-pg-call-in-transaction.md), 운영자 시점 추적은 [DIAG-01](diagnosis/DIAG-01-connection-pool-exhaustion-by-pg-call.md))
+  - 한 줄 결과 (3회 중앙값): 주변 조회 p99 A 43.8초 / B 9.6ms / C 7.9ms / C-NS 28.8초 / D 8.3ms / B-OSIV 44.3초. Hikari pending A·C-NS·B-OSIV 약 200, B·C·D 0. 20회 모두 k6 `dropped_iterations` 0
+  - **예상과 다른 것** C-NS는 3회 모두 커넥션 풀 교착 (시험 실행과 같음): 반납 10건이 실패 응답(500), 대여 10건이 진행 중으로 남음. PostgreSQL에서는 `idle`이라 `idle in transaction` 알림으로는 못 잡는다
+  - **예상과 다른 것** B-OSIV의 획득 시간 초과가 A보다 훨씬 많다 (3회 모두 189 vs A 7~9). 트레이스에서 2차 반납이 커넥션을 받는 시각이 A는 25.04초·25.5초로 나뉘고 B-OSIV는 25.10~25.12초에 몰린다. 나뉘는 이유는 확인하지 못했다 (HikariCP 핸드오프 순서로 추정)
+  - **예상과 다른 것** PG 지연 35초(Feign 30초 초과) 보충 실행: 1차 반납은 30초 뒤 결과 모름으로 200, 2차 반납 10건은 커넥션 획득 대기 30초를 넘겨 **반납 자체가 500**. 결과 모름 결제는 대사 배치가 가짜 PG 주문 조회(항상 404)를 보고 FAILED로 정리했다 (실제 PG와 다른 부분)
+  - **예상과 다른 것** 서킷 브레이커는 고갈을 막지 못했다. A·B-OSIV는 반납 후 52초, B는 27초에 열렸는데 그때는 PG 호출이 이미 다 나갔다. `CB=off`로 돌린 A도 같은 결과
+  - **예상과 다른 것** D에서 결제의 SQL·Feign 스팬이 반납 트레이스에 붙지 않고 부모 없는 트레이스로 남는다 (`@Async` 실행기에 관측 컨텍스트 전파 없음). 결제는 실행기 스레드 8개로 8건씩 25초 간격, 서킷이 열린 뒤 2~4건은 `NOT_SENT`
+  - k6 max(45.5초)와 서버 max(30.0초)의 차이: A 2회차에서 691건이 서버 최대보다 오래 걸렸고 모두 Tomcat busy 200인 동안 시작했다 → Tomcat 작업 큐 대기로 본다 (추정, 큐 길이 지표가 없어 직접 재지 못함). `tomcat_connections_current`(약 2,021)는 k6 VU의 keep-alive 연결 수라 근거가 아니었다
+  - **트러블슈팅** 실행 기록의 커밋이 코드 커밋과 다름: 실험 코드 커밋(`f4d20cb`) 뒤 문서 커밋(`a381b73`)을 하고 측정을 시작해 `meta.json`에 `a381b73`이 남았다. 코드는 같다. 측정 중에는 커밋하지 않았다 (`run.sh`는 HEAD와 `apps infra experiments`의 미커밋 변경만 본다)
+  - **트러블슈팅** Tempo 검색 API가 앞자리 0을 뺀 트레이스 ID(30·31자)를 돌려줘 트레이스 조회가 실패했다. 32자로 앞을 0으로 채운다 (`capture-run.mjs`)
+  - 캡처: 대시보드 패널·개요, Tempo 트레이스(스팬 시간 구간에 상자), Tempo 검색, Pyroscope wall, Loki를 조건별 2회차 실행에서 같은 크기·같은 상대 시간 범위로 찍었다. 캡처 도구에 `--json` 변수, 여러 그래프 시간 상자, 스팬 시간 상자, 요소 묶음 상자, 찍기 전 조작(검색어 입력·클릭), Loki·Prometheus Explore, 실패한 캡처 건너뛰기를 더했다
+  - 확인한 것: C의 끝난 뒤 결제 3건(APPROVED 2, IN_PROGRESS 1)은 모두 누락 결제 스캔이 만들었다 (스캔 트레이스에서 PG 호출 25초 × 3번이 차례로). 워밍업 반납 2건도 반납 경로로는 결제되지 않았다. 스모크 때 "누락 결제 스캔이 만든 것으로 추정"을 트레이스로 확인한 것
+  - 트레이스 확인: C 반납 트레이스의 SQL 스팬에 `insert into payments`가 없고 `select ... from payments` 두 번(대여 ID로, ID로)만 있다 → Hibernate가 트랜잭션이 진행 중이 아니어서 IDENTITY INSERT를 미뤘다는 해석과 맞는다

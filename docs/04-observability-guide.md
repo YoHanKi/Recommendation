@@ -341,6 +341,8 @@ Phase 3 시작 때 고른다. 표의 "캡처할 화면"은 고른 도구와 상�
 
 **재현 방법**: WireMock(또는 가짜 PG)으로 지연 30초, 5xx 반복, 응답 없음을 만든다. 반납을 연속으로 보내면서 서버를 강제 종료(`kill -9`)하고 다시 띄워 누락·중복을 센다 (ADR-0005 재검토 조건).
 
+**PG가 느릴 때 반납과 상관없는 API까지 느려지면** ([DIAG-01](diagnosis/DIAG-01-connection-pool-exhaustion-by-pg-call.md), [EXP-02](experiments/EXP-02-pg-call-in-transaction.md)): uri별 응답 시간이 함께 뛰는지 → Hikari pending·active → 느린 요청 트레이스의 `connection` 스팬(`acquired` 이벤트까지의 대기) → `pg_stat_activity`의 `idle in transaction`과 트랜잭션 나이 → 스레드 덤프에서 커넥션을 쥔 스레드가 무엇을 기다리는지(Feign 소켓 읽기) 순서로 본다. 커밋 뒤에 커넥션만 쥐는 경우(AFTER_COMMIT 리스너 + 보류, OSIV)는 PostgreSQL에서 `idle`로 보여 `idle in transaction` 지표로는 잡히지 않는다. 이때는 트레이스의 `connection` 스팬이 `commit` 이벤트 뒤에도 이어지는지 본다.
+
 **캡처 체크리스트**
 - [ ] PG 지연 주입 중 실행기 대기열·결제 상태 분포 시계열
 - [ ] 서킷 상태 전환 시점
@@ -517,7 +519,8 @@ where status in ('REQUESTED', 'UNKNOWN')
 |---|---|---|
 | 정합성 위반 | 6.1 ~ 6.5, 6.9 중 하나라도 1건 이상 | 돈·분쟁으로 직결. 즉시 확인 |
 | 결제 적체 | `UNKNOWN` + 5분 넘은 `IN_PROGRESS` 합계 증가 추세 | PG 장애 또는 대사 배치 정지 |
-| 커넥션 풀 포화 | `hikaricp.connections.pending > 0`이 1분 지속 | 전 API 지연의 전조 |
+| 커넥션 풀 포화 | `hikaricp.connections.pending > 0`이 1분 지속 | 전 API 지연의 전조. EXP-02 조건 A에서 반납 후 1초 만에 199 |
+| 트랜잭션 안 외부 대기 | `idle in transaction` 트랜잭션 나이 > 5초 (`pg_stat_activity_max_tx_duration{state="idle in transaction"}`) | DB는 한가한데 앱이 트랜잭션을 연 채 기다린다 (EXP-02 조건 A에서 25초) |
 | 주변 조회 SLO | p99 > 100ms가 5분 지속 | 이용자 첫 화면 |
 | 스케줄 작업 지연 | 작업 실행 간격 > 주기 × 3 | P10 |
 | 서킷 열림 | PG 서킷 OPEN | 결제가 미납으로 쌓이기 시작 |
