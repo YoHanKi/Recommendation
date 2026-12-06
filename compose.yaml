@@ -19,8 +19,13 @@ services:
       # 로컬 전용: 로그인 없이 보고 캡처한다
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      # OTLP로 받은 누적 지표의 시작 시각(StartTimeUnixNano)에 0 샘플을 넣는다. 새 시계열의 첫 묶음도 rate()·increase()에 잡힌다
+      PROMETHEUS_EXTRA_ARGS: --enable-feature=created-timestamp-zero-ingestion
     volumes:
       - ./infra/observability/otelcol-config.yaml:/otel-lgtm/otelcol-config.yaml:ro
+      # 저장소 대시보드 (EXP-02 커넥션 풀 고갈 등)
+      - ./infra/observability/grafana/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/whik.yaml:ro
+      - ./infra/observability/grafana/dashboards:/otel-lgtm/whik-dashboards:ro
     ports:
       - "3000:3000"
       - "3200:3200"
