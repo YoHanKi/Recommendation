@@ -1,0 +1,73 @@
+# EXP-02 조건 C 근거 (실행 20261206-154446-C, 커밋 a381b73)
+
+## 반납 트레이스 하나 (Tempo, trace-info.mjs --sql, SQL은 앞 90자·바인드 값 없음)
+
+trace 2272b43e4b343cbdfb9041455796a1d7  spans=24  total=0.02s
+http post /experiments/rentals/{rentalId}/return  start=0s  dur=0.02s
+  connection  start=0s  dur=0.019s  events: acquired@0s commit@0.017s
+  query  start=0.001s  dur=0.001s  sql: select r1_0.id,r1_0.device_id,r1_0.end_latitude,r1_0.end_longitude,r1_0.end_reason,r1_0.en
+  query  start=0.002s  dur=0.001s  sql: select z1_0.id,z1_0.active,z1_0.created_at,z1_0.deactivated_at,z1_0.max_lat,z1_0.max_lng,z
+  query  start=0.003s  dur=0s  sql: select d1_0.id,d1_0.battery_level,d1_0.idle_since,d1_0.last_reported_at,d1_0.latitude,d1_0
+  query  start=0.003s  dur=0.001s  sql: select fp1_0.id,fp1_0.effective_from,fp1_0.max_pause_minutes,fp1_0.night_surcharge_percent
+  query  start=0.005s  dur=0.001s  sql: select rp1_0.id,rp1_0.ended_at,rp1_0.rental_id,rp1_0.started_at from rental_pauses rp1_0 w
+  query  start=0.006s  dur=0.001s  sql: select mp1_0.id,mp1_0.ends_at,mp1_0.granted_at,mp1_0.member_id,mp1_0.product_id,mp1_0.star
+  query  start=0.007s  dur=0.001s  sql: select c1_0.id,c1_0.expires_at,c1_0.issue_seq,c1_0.issued_at,c1_0.member_id,c1_0.policy_id
+  query  start=0.008s  dur=0.001s  sql: insert into device_commands (completed_at,device_id,expires_at,rental_id,requested_at,sent
+  generated-keys  start=0.009s  dur=0s
+  query  start=0.01s  dur=0s  sql: update rentals set end_latitude=?,end_longitude=?,end_reason=?,ended_at=?,fare_discount=?,
+  query  start=0.01s  dur=0s  sql: update devices set battery_level=?,idle_since=?,last_reported_at=?,latitude=?,longitude=?,
+  query  start=0.018s  dur=0.001s  sql: select p1_0.id,p1_0.amount,p1_0.approved_at,p1_0.attempted_at,p1_0.balance_amount,p1_0.cre
+  query  start=0.019s  dur=0s  sql: select p1_0.id,p1_0.amount,p1_0.approved_at,p1_0.attempted_at,p1_0.balance_amount,p1_0.cre
+
+## 같은 실행의 afterCompletion 예외 로그 (Loki, {service_name="whik-api-exp"} |= "afterCompletion threw exception")
+
+줄 수: 20  예외 메시지별: {"PAYMENT_NOT_FOUND":20}
+
+예: 2026-12-06T06:45:50.289Z [http-nio-8080-exec-6] org.springframework.transaction.support.TransactionSynchronizationUtils ERROR TransactionSynchronization.afterCompletion threw exception
+com.whik.support.error.WhikException: PAYMENT_NOT_FOUND
+	at com.whik.application.payment.PaymentService.findPayment(PaymentService.kt:134)
+	at com.whik.application.payment.PaymentService.prepareApproval(PaymentService.kt:86)
+	at com.whik.application.payment.PaymentService.approve$lambda$0(PaymentService.kt:79)
+	at com.whik.support.tx.TransactionRunner.run$lambda$0(TransactionRunner.kt:29)
+	at org.springframework.transaction.support.TransactionTemplate.execute(TransactionTemplate.java:137)
+	at com.whik.support.tx.TransactionRunner.run(TransactionRunner.kt:29)
+	at com.whik.support.tx.TransactionRunner.write(TransactionRunner.kt:21)
+	at com.whik.application.payment.PaymentService.approve(PaymentService.kt:79)
+	at com.whik.application.payment.PaymentService.payForRental(PaymentService.kt:54)
+	at com.whik.experiment.pgintx.SyncAfterCommitPaymentListener.on(SyncAfterCommitPaymentListener.kt:25)
+	at org.springframework.transaction.event.TransactionalApplicationListenerSynchronization.processEventWithCallbacks(TransactionalApplicationListenerSynchronization.java:65)
+	at org.springframework.transaction.event.TransactionalApplicationListenerSynchronization$PlatformSynchronization.afterCompletion(TransactionalApplicationListenerSynchronization.java:118)
+	at org.springframework.transaction.support.TransactionSynchronizationUtils.invokeAfterCompletion(TransactionSynchronizationUtils.java:202)
+	at org.springframework.transaction.support.AbstractPlatformTransactionManager.invokeAfterCompletion(AbstractPlatformTransactionManager.java:1046)
+	at org.springframework.transaction.support.AbstractPlatformTransactionManager.triggerAfterCompletion(AbstractPlatformTransactionManager.java:1021)
+	at org.springframework.transaction.support.AbstractPlatformTransactionManager.processCommit(AbstractPlatformTransactionManager.java:838)
+	at org.springframework.transaction.support.AbstractPlatformTransactionManager.commit(AbstractPlatformTransactionManager.java:757)
+	at org.springframework.transaction.interceptor.TransactionAspectSupport.commitTransactionAfterReturning(TransactionAspectSupport.java:687)
+	at org.springframework.transaction.interceptor.TransactionAspectSupport.invokeWithinTransaction(TransactionAspectSupport.java:408)
+	at org.springframework.transaction.interceptor.TransactionInterceptor.invoke(TransactionInterceptor.java:130)
+	at com.whik.application.rental.ReturnService$$SpringCGLIB$$0.returnDevice(<generated>)
+	at com.whik.experiment.pgintx.ExperimentReturnController.returnDevice(ExperimentReturnController.kt:39)
+
+## 끝난 뒤 DB (db-after.txt)
+
+# 결제 상태
+   status    | count 
+-------------+-------
+ APPROVED    |     2
+ IN_PROGRESS |     1
+(2 rows)
+
+# 대여 상태
+ status | count 
+--------+-------
+ ENDED  |    20
+ PAID   |     2
+(2 rows)
+
+# PG 요청 기록 상태
+   type   |  status   | count 
+----------+-----------+-------
+ APPROVAL | REQUESTED |     1
+ APPROVAL | SUCCEEDED |     2
+(2 rows)
+

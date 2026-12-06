@@ -1,0 +1,72 @@
+# EXP-02 C 실행 20261206-160618-C 텍스트 근거
+커밋 a381b73, PG 지연 25000ms, 서킷 on, 반납 시각(returnAtMs) 2026-12-06T07:07:24.000Z
+
+## 스레드 덤프 반납 +5초 (jcmd Thread.print, 요청 스레드 22개)
+
+- 유휴: 22
+
+## 스레드 덤프 반납 +20초 (jcmd Thread.print, 요청 스레드 22개)
+
+- 유휴: 22
+
+## 스레드 덤프 반납 +35초 (jcmd Thread.print, 요청 스레드 22개)
+
+- 유휴: 22
+
+## pg_stat_activity: idle in transaction이 가장 많은 순간 (2026-12-06T07:08:25.371Z, 반납 +61초)
+
+| pid | state | 트랜잭션 나이(초) | wait_event | query(앞 70자) |
+|---|---|---|---|---|
+| 23845 | idle in transaction | 0.001 | Client/ClientRead | `select d1_0.id,d1_0.battery_level,d1_0.idle_since,d1_0.last_reported_a` |
+| 23847 | idle in transaction | 0.001 | Client/ClientRead | `select d1_0.id,d1_0.battery_level,d1_0.idle_since,d1_0.last_reported_a` |
+| 23848 | idle | - | Client/ClientRead | `COMMIT` |
+| 23849 | idle | - | Client/ClientRead | `COMMIT` |
+| 23850 | idle | - | Client/ClientRead | `` |
+| 23851 | idle | - | Client/ClientRead | `COMMIT` |
+| 23852 | idle | - | Client/ClientRead | `` |
+| 23853 | idle | - | Client/ClientRead | `COMMIT` |
+| 23854 | idle | - | Client/ClientRead | `COMMIT` |
+| 23855 | idle | - | Client/ClientRead | `COMMIT` |
+
+## pg_stat_activity: 반납 +10초 (2026-12-06T07:07:34.958Z, 반납 +11초)
+
+| pid | state | 트랜잭션 나이(초) | wait_event | query(앞 70자) |
+|---|---|---|---|---|
+| 23845 | idle | - | Client/ClientRead | `COMMIT` |
+| 23847 | idle | - | Client/ClientRead | `COMMIT` |
+| 23848 | idle | - | Client/ClientRead | `COMMIT` |
+| 23849 | idle | - | Client/ClientRead | `COMMIT` |
+| 23850 | idle | - | Client/ClientRead | `COMMIT` |
+| 23851 | idle | - | Client/ClientRead | `COMMIT` |
+| 23852 | idle | - | Client/ClientRead | `COMMIT` |
+| 23853 | idle | - | Client/ClientRead | `COMMIT` |
+| 23854 | idle | - | Client/ClientRead | `COMMIT` |
+| 23855 | idle | - | Client/ClientRead | `COMMIT` |
+
+## Loki: Hikari 획득 시간 초과 로그 0줄
+
+## Loki: afterCompletion에서 삼켜진 예외 20줄 {"PAYMENT_NOT_FOUND":20}
+
+## 끝난 뒤 DB (db-after.txt)
+```
+# 결제 상태
+   status    | count 
+-------------+-------
+ APPROVED    |     2
+ IN_PROGRESS |     1
+(2 rows)
+
+# 대여 상태
+ status | count 
+--------+-------
+ ENDED  |    20
+ PAID   |     2
+(2 rows)
+
+# PG 요청 기록 상태
+   type   |  status   | count 
+----------+-----------+-------
+ APPROVAL | REQUESTED |     1
+ APPROVAL | SUCCEEDED |     2
+(2 rows)
+```

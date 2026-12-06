@@ -1,0 +1,95 @@
+# EXP-02 B 실행 20261206-160245-B 텍스트 근거
+커밋 a381b73, PG 지연 25000ms, 서킷 on, 반납 시각(returnAtMs) 2026-12-06T07:03:51.000Z
+
+## 스레드 덤프 반납 +5초 (jcmd Thread.print, 요청 스레드 24개)
+
+- PG 응답 대기 (Feign 소켓 읽기): 20
+- 기타: 1
+- 유휴: 3
+
+## 스레드 덤프 반납 +20초 (jcmd Thread.print, 요청 스레드 24개)
+
+- PG 응답 대기 (Feign 소켓 읽기): 20
+- 유휴: 4
+
+### PG 응답 대기 (Feign 소켓 읽기) 대표 스택 (관련 프레임만)
+```
+"http-nio-8080-exec-1" #54 [59] daemon prio=5 os_prio=0
+   java.lang.Thread.State: RUNNABLE
+	at sun.nio.ch.NioSocketImpl.park(NioSocketImpl.java:190)
+	at sun.nio.ch.NioSocketImpl.timedRead(NioSocketImpl.java:279)
+	at sun.nio.ch.NioSocketImpl.implRead(NioSocketImpl.java:302)
+	at sun.nio.ch.NioSocketImpl.read(NioSocketImpl.java:354)
+	at sun.nio.ch.NioSocketImpl$1.read(NioSocketImpl.java:798)
+	at java.net.Socket$SocketInputStream.implRead(Socket.java:974)
+	at java.net.Socket$SocketInputStream.read(Socket.java:964)
+	at feign.DefaultClient.convertResponse(DefaultClient.java:95)
+	at feign.DefaultClient.execute(DefaultClient.java:91)
+	at feign.micrometer.MicrometerObservationCapability.lambda$enrich$1(MicrometerObservationCapability.java:59)
+	at feign.SynchronousMethodHandler.executeAndDecode(SynchronousMethodHandler.java:119)
+	at feign.SynchronousMethodHandler.runWithRetry(SynchronousMethodHandler.java:72)
+	at feign.SynchronousMethodHandler.lambda$invoke$0(SynchronousMethodHandler.java:59)
+	at feign.SynchronousMethodHandler.invoke(SynchronousMethodHandler.java:65)
+	at feign.ReflectiveFeign$FeignInvocationHandler.invoke(ReflectiveFeign.java:104)
+	at com.whik.infrastructure.payment.toss.TossPaymentsGateway.approve$lambda$1(TossPaymentsGateway.kt:44)
+	at com.whik.infrastructure.payment.PgCallGuard.call$lambda$0(PgCallGuard.kt:27)
+	at com.whik.infrastructure.payment.PgCallGuard.call(PgCallGuard.kt:27)
+	at com.whik.infrastructure.payment.toss.TossPaymentsGateway.approve(TossPaymentsGateway.kt:42)
+	at com.whik.application.payment.PaymentService.approve(PaymentService.kt:80)
+	at com.whik.application.payment.PaymentService.payForRental(PaymentService.kt:54)
+	at com.whik.experiment.pgintx.SplitTransactionReturn.returnThenPay(SplitTransactionReturn.kt:25)
+	at com.whik.experiment.pgintx.ExperimentReturnController.returnDevice(ExperimentReturnController.kt:38)
+```
+
+## 스레드 덤프 반납 +35초 (jcmd Thread.print, 요청 스레드 24개)
+
+- 유휴: 23
+- DB 실행: 1
+
+## pg_stat_activity: idle in transaction이 가장 많은 순간 (2026-12-06T07:03:22.479Z, 반납 +-29초)
+
+| pid | state | 트랜잭션 나이(초) | wait_event | query(앞 70자) |
+|---|---|---|---|---|
+| 22547 | idle | - | Client/ClientRead | `COMMIT` |
+| 22548 | idle | - | Client/ClientRead | `COMMIT` |
+| 22549 | idle in transaction | 0.002 | Client/ClientRead | `insert into location_reports (battery_level,device_id,latitude,longitu` |
+
+## pg_stat_activity: 반납 +10초 (2026-12-06T07:04:01.577Z, 반납 +11초)
+
+| pid | state | 트랜잭션 나이(초) | wait_event | query(앞 70자) |
+|---|---|---|---|---|
+| 22547 | idle | - | Client/ClientRead | `COMMIT` |
+| 22548 | idle | - | Client/ClientRead | `COMMIT` |
+| 22549 | active | 0.002 | IO/WalSync | `COMMIT` |
+| 22550 | idle | - | Client/ClientRead | `COMMIT` |
+| 22551 | idle | - | Client/ClientRead | `COMMIT` |
+| 22552 | idle | - | Client/ClientRead | `COMMIT` |
+| 22553 | idle | - | Client/ClientRead | `COMMIT` |
+| 22554 | idle | - | Client/ClientRead | `COMMIT` |
+| 22555 | idle | - | Client/ClientRead | `COMMIT` |
+| 22556 | idle | - | Client/ClientRead | `COMMIT` |
+
+## Loki: Hikari 획득 시간 초과 로그 0줄
+
+## Loki: afterCompletion에서 삼켜진 예외 22줄 {"PAYMENT_NOT_FOUND":22}
+
+## 끝난 뒤 DB (db-after.txt)
+```
+# 결제 상태
+  status  | count 
+----------+-------
+ APPROVED |    22
+(1 row)
+
+# 대여 상태
+ status | count 
+--------+-------
+ PAID   |    22
+(1 row)
+
+# PG 요청 기록 상태
+   type   |  status   | count 
+----------+-----------+-------
+ APPROVAL | SUCCEEDED |    22
+(1 row)
+```

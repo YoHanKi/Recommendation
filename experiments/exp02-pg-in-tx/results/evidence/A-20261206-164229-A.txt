@@ -1,0 +1,133 @@
+# EXP-02 A 실행 20261206-164229-A 텍스트 근거
+커밋 a381b73, PG 지연 35000ms, 서킷 on, 반납 시각(returnAtMs) 2026-12-06T07:43:34.000Z
+
+## 스레드 덤프 반납 +5초 (jcmd Thread.print, 요청 스레드 187개)
+
+- PG 응답 대기 (Feign 소켓 읽기): 10
+- 커넥션 대기: 176
+- 기타: 1
+
+## 스레드 덤프 반납 +20초 (jcmd Thread.print, 요청 스레드 200개)
+
+- PG 응답 대기 (Feign 소켓 읽기): 10
+- 커넥션 대기: 190
+
+### PG 응답 대기 (Feign 소켓 읽기) 대표 스택 (관련 프레임만)
+```
+"http-nio-8080-exec-1" #53 [57] daemon prio=5 os_prio=0
+   java.lang.Thread.State: RUNNABLE
+	at sun.nio.ch.NioSocketImpl.park(NioSocketImpl.java:190)
+	at sun.nio.ch.NioSocketImpl.timedRead(NioSocketImpl.java:279)
+	at sun.nio.ch.NioSocketImpl.implRead(NioSocketImpl.java:302)
+	at sun.nio.ch.NioSocketImpl.read(NioSocketImpl.java:354)
+	at sun.nio.ch.NioSocketImpl$1.read(NioSocketImpl.java:798)
+	at java.net.Socket$SocketInputStream.implRead(Socket.java:974)
+	at java.net.Socket$SocketInputStream.read(Socket.java:964)
+	at feign.DefaultClient.convertResponse(DefaultClient.java:95)
+	at feign.DefaultClient.execute(DefaultClient.java:91)
+	at feign.micrometer.MicrometerObservationCapability.lambda$enrich$1(MicrometerObservationCapability.java:59)
+	at feign.SynchronousMethodHandler.executeAndDecode(SynchronousMethodHandler.java:119)
+	at feign.SynchronousMethodHandler.runWithRetry(SynchronousMethodHandler.java:72)
+	at feign.SynchronousMethodHandler.lambda$invoke$0(SynchronousMethodHandler.java:59)
+	at feign.SynchronousMethodHandler.invoke(SynchronousMethodHandler.java:65)
+	at feign.ReflectiveFeign$FeignInvocationHandler.invoke(ReflectiveFeign.java:104)
+	at com.whik.infrastructure.payment.toss.TossPaymentsGateway.approve$lambda$1(TossPaymentsGateway.kt:44)
+	at com.whik.infrastructure.payment.PgCallGuard.call$lambda$0(PgCallGuard.kt:27)
+	at com.whik.infrastructure.payment.PgCallGuard.call(PgCallGuard.kt:27)
+	at com.whik.infrastructure.payment.toss.TossPaymentsGateway.approve(TossPaymentsGateway.kt:42)
+	at com.whik.application.payment.PaymentService.approve(PaymentService.kt:80)
+	at com.whik.application.payment.PaymentService.payForRental(PaymentService.kt:54)
+	at com.whik.experiment.pgintx.InTransactionReturn.returnAndPay(InTransactionReturn.kt:29)
+	at org.springframework.transaction.interceptor.TransactionInterceptor$1.proceedWithInvocation(TransactionInterceptor.java:133)
+	at org.springframework.transaction.interceptor.TransactionAspectSupport.invokeWithinTransaction(TransactionAspectSupport.java:371)
+	at org.springframework.transaction.interceptor.TransactionInterceptor.invoke(TransactionInterceptor.java:130)
+	at com.whik.experiment.pgintx.InTransactionReturn$$SpringCGLIB$$0.returnAndPay(<generated>)
+	at com.whik.experiment.pgintx.ExperimentReturnController.returnDevice(ExperimentReturnController.kt:37)
+```
+
+### 커넥션 대기 대표 스택 (관련 프레임만)
+```
+"http-nio-8080-exec-5" #57 [61] daemon prio=5 os_prio=0
+   java.lang.Thread.State: TIMED_WAITING (parking)
+	at com.zaxxer.hikari.util.ConcurrentBag.borrow(ConcurrentBag.java:192)
+	at com.zaxxer.hikari.pool.HikariPool.getConnection(HikariPool.java:160)
+	at com.zaxxer.hikari.pool.HikariPool.getConnection(HikariPool.java:142)
+	at com.zaxxer.hikari.HikariDataSource.getConnection(HikariDataSource.java:127)
+	at org.springframework.transaction.support.AbstractPlatformTransactionManager.startTransaction(AbstractPlatformTransactionManager.java:532)
+	at org.springframework.transaction.support.AbstractPlatformTransactionManager.getTransaction(AbstractPlatformTransactionManager.java:405)
+	at org.springframework.transaction.interceptor.TransactionAspectSupport.createTransactionIfNecessary(TransactionAspectSupport.java:628)
+	at org.springframework.transaction.interceptor.TransactionAspectSupport.invokeWithinTransaction(TransactionAspectSupport.java:365)
+	at org.springframework.transaction.interceptor.TransactionInterceptor.invoke(TransactionInterceptor.java:130)
+	at com.whik.experiment.pgintx.InTransactionReturn$$SpringCGLIB$$0.returnAndPay(<generated>)
+	at com.whik.experiment.pgintx.ExperimentReturnController.returnDevice(ExperimentReturnController.kt:37)
+```
+
+## 스레드 덤프 반납 +35초 (jcmd Thread.print, 요청 스레드 200개)
+
+- 유휴: 200
+
+## pg_stat_activity: idle in transaction이 가장 많은 순간 (2026-12-06T07:43:35.951Z, 반납 +2초)
+
+| pid | state | 트랜잭션 나이(초) | wait_event | query(앞 70자) |
+|---|---|---|---|---|
+| 36864 | idle in transaction | 1.035 | Client/ClientRead | `insert into pg_transactions (amount,idempotency_key,order_id,payment_i` |
+| 36865 | idle in transaction | 1.035 | Client/ClientRead | `insert into pg_transactions (amount,idempotency_key,order_id,payment_i` |
+| 36866 | idle in transaction | 1.035 | Client/ClientRead | `insert into pg_transactions (amount,idempotency_key,order_id,payment_i` |
+| 36867 | idle in transaction | 1.035 | Client/ClientRead | `insert into pg_transactions (amount,idempotency_key,order_id,payment_i` |
+| 36868 | idle in transaction | 1.032 | Client/ClientRead | `insert into pg_transactions (amount,idempotency_key,order_id,payment_i` |
+| 36869 | idle in transaction | 1.035 | Client/ClientRead | `insert into pg_transactions (amount,idempotency_key,order_id,payment_i` |
+| 36870 | idle in transaction | 1.034 | Client/ClientRead | `insert into pg_transactions (amount,idempotency_key,order_id,payment_i` |
+| 36871 | idle in transaction | 1.035 | Client/ClientRead | `insert into pg_transactions (amount,idempotency_key,order_id,payment_i` |
+| 36872 | idle in transaction | 1.033 | Client/ClientRead | `insert into pg_transactions (amount,idempotency_key,order_id,payment_i` |
+| 36873 | idle in transaction | 1.035 | Client/ClientRead | `insert into pg_transactions (amount,idempotency_key,order_id,payment_i` |
+
+## pg_stat_activity: 반납 +10초 (2026-12-06T07:43:44.164Z, 반납 +10초)
+
+| pid | state | 트랜잭션 나이(초) | wait_event | query(앞 70자) |
+|---|---|---|---|---|
+| 36864 | idle in transaction | 9.248 | Client/ClientRead | `insert into pg_transactions (amount,idempotency_key,order_id,payment_i` |
+| 36865 | idle in transaction | 9.248 | Client/ClientRead | `insert into pg_transactions (amount,idempotency_key,order_id,payment_i` |
+| 36866 | idle in transaction | 9.248 | Client/ClientRead | `insert into pg_transactions (amount,idempotency_key,order_id,payment_i` |
+| 36867 | idle in transaction | 9.248 | Client/ClientRead | `insert into pg_transactions (amount,idempotency_key,order_id,payment_i` |
+| 36868 | idle in transaction | 9.245 | Client/ClientRead | `insert into pg_transactions (amount,idempotency_key,order_id,payment_i` |
+| 36869 | idle in transaction | 9.248 | Client/ClientRead | `insert into pg_transactions (amount,idempotency_key,order_id,payment_i` |
+| 36870 | idle in transaction | 9.247 | Client/ClientRead | `insert into pg_transactions (amount,idempotency_key,order_id,payment_i` |
+| 36871 | idle in transaction | 9.248 | Client/ClientRead | `insert into pg_transactions (amount,idempotency_key,order_id,payment_i` |
+| 36872 | idle in transaction | 9.246 | Client/ClientRead | `insert into pg_transactions (amount,idempotency_key,order_id,payment_i` |
+| 36873 | idle in transaction | 9.248 | Client/ClientRead | `insert into pg_transactions (amount,idempotency_key,order_id,payment_i` |
+
+## Loki: Hikari 획득 시간 초과 로그 31줄
+
+```
+2026-12-06T07:44:04.932Z WARN [http-nio-8080-exec-5] org.hibernate.orm.jdbc.error trace_id=f96349358a1342cc462090a6b0d8980f
+  whik-main - Connection is not available, request timed out after 30001ms (total=10, active=10, idle=0, waiting=188)
+2026-12-06T07:44:04.932Z WARN [http-nio-8080-exec-16] org.hibernate.orm.jdbc.error trace_id=1b84f3d4122c4f943a8fd856cfa55dab
+  whik-main - Connection is not available, request timed out after 30000ms (total=10, active=10, idle=0, waiting=185)
+2026-12-06T07:44:04.932Z WARN [http-nio-8080-exec-15] org.hibernate.orm.jdbc.error trace_id=d8a43dc84039445c9455d4974fe0311c
+  whik-main - Connection is not available, request timed out after 30000ms (total=10, active=10, idle=0, waiting=185)
+```
+
+## 끝난 뒤 DB (db-after.txt)
+```
+# 결제 상태
+  status  | count 
+----------+-------
+ APPROVED |     2
+ FAILED   |    10
+(2 rows)
+
+# 대여 상태
+     status     | count 
+----------------+-------
+ ACTIVE         |    10
+ PAID           |     2
+ PAYMENT_FAILED |    10
+(3 rows)
+
+# PG 요청 기록 상태
+   type   |  status   | count 
+----------+-----------+-------
+ APPROVAL | DECLINED  |    10
+ APPROVAL | SUCCEEDED |     2
+(2 rows)
+```

@@ -1,0 +1,134 @@
+# EXP-02 C-NS 실행 20261206-160951-C-NS 텍스트 근거
+커밋 a381b73, PG 지연 25000ms, 서킷 on, 반납 시각(returnAtMs) 2026-12-06T07:11:09.000Z
+
+## 스레드 덤프 반납 +5초 (jcmd Thread.print, 요청 스레드 184개)
+
+- 커넥션 대기 (보류된 커넥션을 쥔 채): 10
+- 커넥션 대기: 174
+
+## 스레드 덤프 반납 +20초 (jcmd Thread.print, 요청 스레드 200개)
+
+- 커넥션 대기 (보류된 커넥션을 쥔 채): 10
+- 커넥션 대기: 190
+
+### 커넥션 대기 (보류된 커넥션을 쥔 채) 대표 스택 (관련 프레임만)
+```
+"http-nio-8080-exec-1" #53 [57] daemon prio=5 os_prio=0
+   java.lang.Thread.State: TIMED_WAITING (parking)
+	at com.zaxxer.hikari.util.ConcurrentBag.borrow(ConcurrentBag.java:192)
+	at com.zaxxer.hikari.pool.HikariPool.getConnection(HikariPool.java:160)
+	at com.zaxxer.hikari.pool.HikariPool.getConnection(HikariPool.java:142)
+	at com.zaxxer.hikari.HikariDataSource.getConnection(HikariDataSource.java:127)
+	at org.springframework.transaction.support.AbstractPlatformTransactionManager.startTransaction(AbstractPlatformTransactionManager.java:532)
+	at org.springframework.transaction.support.AbstractPlatformTransactionManager.getTransaction(AbstractPlatformTransactionManager.java:405)
+	at org.springframework.transaction.support.TransactionTemplate.execute(TransactionTemplate.java:134)
+	at com.whik.support.tx.TransactionRunner.run(TransactionRunner.kt:29)
+	at com.whik.support.tx.TransactionRunner.write(TransactionRunner.kt:21)
+	at com.whik.application.payment.PaymentService.payForRental(PaymentService.kt:46)
+	at com.whik.experiment.pgintx.SuspendingAfterCommitPaymentListener.on$lambda$0(SuspendingAfterCommitPaymentListener.kt:40)
+	at org.springframework.transaction.support.TransactionOperations.lambda$executeWithoutResult$0(TransactionOperations.java:68)
+	at org.springframework.transaction.support.TransactionTemplate.execute(TransactionTemplate.java:137)
+	at org.springframework.transaction.support.TransactionOperations.executeWithoutResult(TransactionOperations.java:67)
+	at com.whik.experiment.pgintx.SuspendingAfterCommitPaymentListener.on(SuspendingAfterCommitPaymentListener.kt:40)
+	at org.springframework.transaction.event.TransactionalApplicationListenerSynchronization.processEventWithCallbacks(TransactionalApplicationListenerSynchronization.java:65)
+	at org.springframework.transaction.event.TransactionalApplicationListenerSynchronization$PlatformSynchronization.afterCompletion(TransactionalApplicationListenerSynchronization.java:118)
+	at org.springframework.transaction.support.TransactionSynchronizationUtils.invokeAfterCompletion(TransactionSynchronizationUtils.java:202)
+	at org.springframework.transaction.support.AbstractPlatformTransactionManager.invokeAfterCompletion(AbstractPlatformTransactionManager.java:1046)
+	at org.springframework.transaction.support.AbstractPlatformTransactionManager.triggerAfterCompletion(AbstractPlatformTransactionManager.java:1021)
+	at org.springframework.transaction.support.AbstractPlatformTransactionManager.processCommit(AbstractPlatformTransactionManager.java:838)
+	at org.springframework.transaction.support.AbstractPlatformTransactionManager.commit(AbstractPlatformTransactionManager.java:757)
+	at org.springframework.transaction.interceptor.TransactionAspectSupport.commitTransactionAfterReturning(TransactionAspectSupport.java:687)
+	at org.springframework.transaction.interceptor.TransactionAspectSupport.invokeWithinTransaction(TransactionAspectSupport.java:408)
+	at org.springframework.transaction.interceptor.TransactionInterceptor.invoke(TransactionInterceptor.java:130)
+	at com.whik.application.rental.ReturnService$$SpringCGLIB$$0.returnDevice(<generated>)
+	at com.whik.experiment.pgintx.ExperimentReturnController.returnDevice(ExperimentReturnController.kt:39)
+```
+
+### 커넥션 대기 대표 스택 (관련 프레임만)
+```
+"http-nio-8080-exec-3" #55 [59] daemon prio=5 os_prio=0
+   java.lang.Thread.State: TIMED_WAITING (parking)
+	at com.zaxxer.hikari.util.ConcurrentBag.borrow(ConcurrentBag.java:192)
+	at com.zaxxer.hikari.pool.HikariPool.getConnection(HikariPool.java:160)
+	at com.zaxxer.hikari.pool.HikariPool.getConnection(HikariPool.java:142)
+	at com.zaxxer.hikari.HikariDataSource.getConnection(HikariDataSource.java:127)
+	at org.springframework.transaction.support.AbstractPlatformTransactionManager.startTransaction(AbstractPlatformTransactionManager.java:532)
+	at org.springframework.transaction.support.AbstractPlatformTransactionManager.getTransaction(AbstractPlatformTransactionManager.java:405)
+	at org.springframework.transaction.interceptor.TransactionAspectSupport.createTransactionIfNecessary(TransactionAspectSupport.java:628)
+	at org.springframework.transaction.interceptor.TransactionAspectSupport.invokeWithinTransaction(TransactionAspectSupport.java:365)
+	at org.springframework.transaction.interceptor.TransactionInterceptor.invoke(TransactionInterceptor.java:130)
+	at com.whik.application.device.DeviceService$$SpringCGLIB$$0.findNearby(<generated>)
+	at com.whik.presentation.device.DeviceController.nearby(DeviceController.kt:32)
+```
+
+## 스레드 덤프 반납 +35초 (jcmd Thread.print, 요청 스레드 200개)
+
+- 유휴: 200
+
+## pg_stat_activity: idle in transaction이 가장 많은 순간 (2026-12-06T07:11:40.278Z, 반납 +31초)
+
+| pid | state | 트랜잭션 나이(초) | wait_event | query(앞 70자) |
+|---|---|---|---|---|
+| 25155 | idle in transaction | 0.018 | Client/ClientRead | `select d1_0.id,d1_0.battery_level,d1_0.idle_since,d1_0.last_reported_a` |
+| 25156 | idle in transaction | 0.018 | Client/ClientRead | `select d1_0.id,d1_0.battery_level,d1_0.idle_since,d1_0.last_reported_a` |
+| 25157 | idle in transaction | 0.017 | Client/ClientRead | `select d1_0.id,d1_0.battery_level,d1_0.idle_since,d1_0.last_reported_a` |
+| 25158 | idle | - | Client/ClientRead | `COMMIT` |
+| 25159 | idle | - | Client/ClientRead | `COMMIT` |
+| 25160 | idle in transaction | 0.009 | Client/ClientRead | `select d1_0.id,d1_0.battery_level,d1_0.idle_since,d1_0.last_reported_a` |
+| 25161 | idle | - | Client/ClientRead | `COMMIT` |
+| 25162 | idle | - | Client/ClientRead | `COMMIT` |
+| 25163 | idle | - | Client/ClientRead | `COMMIT` |
+| 25164 | idle in transaction | 0.016 | Client/ClientRead | `select d1_0.id,d1_0.battery_level,d1_0.idle_since,d1_0.last_reported_a` |
+
+## pg_stat_activity: 반납 +10초 (2026-12-06T07:11:19.713Z, 반납 +11초)
+
+| pid | state | 트랜잭션 나이(초) | wait_event | query(앞 70자) |
+|---|---|---|---|---|
+| 25155 | idle | - | Client/ClientRead | `COMMIT` |
+| 25156 | idle | - | Client/ClientRead | `COMMIT` |
+| 25157 | idle | - | Client/ClientRead | `COMMIT` |
+| 25158 | idle | - | Client/ClientRead | `COMMIT` |
+| 25159 | idle | - | Client/ClientRead | `COMMIT` |
+| 25160 | idle | - | Client/ClientRead | `COMMIT` |
+| 25161 | idle | - | Client/ClientRead | `COMMIT` |
+| 25162 | idle | - | Client/ClientRead | `COMMIT` |
+| 25163 | idle | - | Client/ClientRead | `COMMIT` |
+| 25164 | idle | - | Client/ClientRead | `COMMIT` |
+
+## Loki: Hikari 획득 시간 초과 로그 33줄
+
+```
+2026-12-06T07:11:39.421Z WARN [http-nio-8080-exec-18] org.hibernate.orm.jdbc.error trace_id=1af8576025134023a876cb70dbf82e2e
+  whik-main - Connection is not available, request timed out after 30000ms (total=10, active=10, idle=0, waiting=202)
+2026-12-06T07:11:39.421Z WARN [task-4] org.hibernate.orm.jdbc.error trace_id=undefined
+  whik-main - Connection is not available, request timed out after 30000ms (total=10, active=10, idle=0, waiting=194)
+2026-12-06T07:11:39.421Z WARN [task-6] org.hibernate.orm.jdbc.error trace_id=undefined
+  whik-main - Connection is not available, request timed out after 30000ms (total=10, active=10, idle=0, waiting=193)
+```
+
+## Loki: afterCompletion에서 삼켜진 예외 10줄 {"Could not open JPA EntityManager for transaction":10}
+
+## 끝난 뒤 DB (db-after.txt)
+```
+# 결제 상태
+   status    | count 
+-------------+-------
+ APPROVED    |     4
+ IN_PROGRESS |     1
+(2 rows)
+
+# 대여 상태
+ status | count 
+--------+-------
+ ACTIVE |    10
+ ENDED  |     8
+ PAID   |     4
+(3 rows)
+
+# PG 요청 기록 상태
+   type   |  status   | count 
+----------+-----------+-------
+ APPROVAL | REQUESTED |     1
+ APPROVAL | SUCCEEDED |     4
+(2 rows)
+```
