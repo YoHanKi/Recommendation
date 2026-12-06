@@ -13,7 +13,15 @@
 #   SKIP_BUILD=0                               1이면 jar·이미지 빌드를 건너뛴다 (같은 커밋으로 조건만 바꿔 돌릴 때)
 #   STOP_AFTER=0                               1이면 끝나고 실험 앱·가짜 PG를 내린다
 #
-# 결과: experiments/exp02-pg-in-tx/runs/<시각>-<조건>/ (git 제외. 요약은 EXP 문서에 옮긴다)
+# 메모리 관측 (opt-in. 기본은 모두 꺼서 공식 EXP-02 조건 그대로다. 켠 실행은 공식 수치에 섞지 않는다. DIAG-02)
+#   EXP_ALLOC=0          1이면 Pyroscope 할당 프로파일(alloc 512k + live)을 켠다. 프로파일 라벨 alloc=512k-live
+#   EXP_GLOWROOT=0       1이면 Glowroot 에이전트를 붙인다 (UI http://localhost:4000). 바이트코드 계측이 하나 더 붙는다
+#   EXP_HISTO=           반납 기준 초 목록(쉼표, 음수는 반납 전). 그 시각에 jcmd GC.class_histogram (Full GC를 일으킨다)
+#   EXP_HEAPDUMP_AT=     반납 기준 초. 그 시각에 jcmd GC.heap_dump (살아 있는 객체만. 덤프하는 동안 애플리케이션이 멈춘다)
+#   EXP_JFR=0            1이면 본 부하 동안 JFR 기록 (settings=profile, path-to-gc-roots=true)
+#   힙 덤프(.hprof)·JFR(.jfr)은 runs/ 아래(git 제외)에만 둔다. 복호화된 개인정보가 담길 수 있다 (메모리 분석 가이드 7장)
+#
+# 결과: experiments/exp02-pg-in-tx/runs/<시각>-<조건>[-alloc|-glowroot|-histo|-dump|-jfr]/ (git 제외. 요약은 EXP·DIAG 문서에 옮긴다)
 set -euo pipefail
 
 # Git Bash(MSYS)가 /로 시작하는 인자·환경변수 값을 Windows 경로로 바꾸지 않게 한다 (study-log Phase 3 트러블슈팅)
@@ -43,11 +51,22 @@ DURATION="${DURATION:-150}"
 CB="${CB:-on}"
 SKIP_BUILD="${SKIP_BUILD:-0}"
 STOP_AFTER="${STOP_AFTER:-0}"
+EXP_ALLOC="${EXP_ALLOC:-0}"
+EXP_GLOWROOT="${EXP_GLOWROOT:-0}"
+EXP_HISTO="${EXP_HISTO:-}"
+EXP_HEAPDUMP_AT="${EXP_HEAPDUMP_AT:-}"
+EXP_JFR="${EXP_JFR:-0}"
+MEM_TAGS=""
+[ "$EXP_ALLOC" = 1 ] && MEM_TAGS="$MEM_TAGS-alloc"
+[ "$EXP_GLOWROOT" = 1 ] && MEM_TAGS="$MEM_TAGS-glowroot"
+[ -n "$EXP_HISTO" ] && MEM_TAGS="$MEM_TAGS-histo"
+[ -n "$EXP_HEAPDUMP_AT" ] && MEM_TAGS="$MEM_TAGS-dump"
+[ "$EXP_JFR" = 1 ] && MEM_TAGS="$MEM_TAGS-jfr"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 EXP_DIR=experiments/exp02-pg-in-tx
-RUN_ID="$(date +%Y%m%d-%H%M%S)-${CONDITION}"
+RUN_ID="$(date +%Y%m%d-%H%M%S)-${CONDITION}${MEM_TAGS}"
 RUN_DIR="$EXP_DIR/runs/$RUN_ID"
 K6_RUN_DIR="/experiments/exp02-pg-in-tx/runs/$RUN_ID" # k6 컨테이너 안 경로 (./experiments → /experiments)
 API=http://localhost:8081
@@ -112,6 +131,17 @@ if [ "$CB" = off ]; then
 else
   export EXP_SPRING_JSON='{}'
 fi
+# 메모리 관측 스위치. 기본값이면 compose에 빈 값이 들어가 공식 조건과 같다
+export EXP_PYROSCOPE_ALLOC="" EXP_PYROSCOPE_ALLOC_LIVE=false EXP_EXTRA_LABELS="" EXP_JDK_JAVA_OPTIONS=""
+if [ "$EXP_ALLOC" = 1 ]; then
+  export EXP_PYROSCOPE_ALLOC=512k EXP_PYROSCOPE_ALLOC_LIVE=true EXP_EXTRA_LABELS=",alloc=512k-live"
+fi
+if [ "$EXP_GLOWROOT" = 1 ]; then
+  export EXP_JDK_JAVA_OPTIONS="-javaagent:/opt/glowroot/glowroot.jar"
+fi
+if [ -n "$MEM_TAGS" ]; then
+  log "메모리 관측: alloc=$EXP_ALLOC glowroot=$EXP_GLOWROOT histo=[$EXP_HISTO] heapdump=[$EXP_HEAPDUMP_AT] jfr=$EXP_JFR"
+fi
 log "실험 앱 기동"
 dce up -d --no-build --force-recreate api-exp >/dev/null 2>&1
 for i in $(seq 1 90); do
@@ -119,7 +149,7 @@ for i in $(seq 1 90); do
   [ "$i" = 90 ] && { log "실험 앱이 뜨지 않음"; dce logs --tail 80 api-exp; exit 1; }
   sleep 2
 done
-docker logs "$(dce ps -q api-exp)" 2>&1 | grep -E "EXP-02|Profiling started|Started " | tee -a "$RUN_DIR/run.log" || true
+docker logs "$(dce ps -q api-exp)" 2>&1 | grep -E "EXP-02|Profiling started|Started |Glowroot|JDK_JAVA_OPTIONS" | tee -a "$RUN_DIR/run.log" || true
 
 # 6. 시드 (운영 API로) → 결과 ID를 DB에서 뽑아 seed.json으로
 log "시드: 대여 $N + 워밍업 $WARMUP_RETURNS, 추가 기기 $EXTRA_DEVICES"
@@ -175,6 +205,31 @@ thread_dump() { # $1 = 반납 기준 초
 }
 for t in 5 20 35; do thread_dump "$t" & done
 
+# 9-1. 메모리 관측 (opt-in). 시각은 스레드 덤프처럼 본 부하 시작 기준이다 (k6 기동만큼 약 1초 어긋난다)
+class_histogram() { # $1 = 반납 기준 초 (음수는 반납 전)
+  sleep $((RETURN_AT + $1))
+  local tag
+  if [ "$1" -ge 0 ]; then tag="return+${1}s"; else tag="return${1}s"; fi
+  echo "$(iso) class_histogram $tag 요청" >>"$RUN_DIR/run.log"
+  docker exec "$API_CONTAINER" jcmd 1 GC.class_histogram >"$RUN_DIR/histo-$tag.txt" 2>/dev/null
+  echo "$(iso) class_histogram $tag 완료" >>"$RUN_DIR/run.log"
+}
+if [ -n "$EXP_HISTO" ]; then
+  for t in ${EXP_HISTO//,/ }; do class_histogram "$t" & done
+fi
+heap_dump() { # $1 = 반납 기준 초
+  sleep $((RETURN_AT + $1))
+  echo "$(iso) heap_dump return+${1}s 요청" >>"$RUN_DIR/run.log"
+  docker exec "$API_CONTAINER" jcmd 1 GC.heap_dump /tmp/heap.hprof >>"$RUN_DIR/run.log" 2>&1
+  echo "$(iso) heap_dump return+${1}s 완료" >>"$RUN_DIR/run.log"
+  docker cp "$API_CONTAINER:/tmp/heap.hprof" "$RUN_DIR/heap-return+${1}s.hprof" >/dev/null
+  docker exec "$API_CONTAINER" rm -f /tmp/heap.hprof
+}
+if [ -n "$EXP_HEAPDUMP_AT" ]; then heap_dump "$EXP_HEAPDUMP_AT" & fi
+if [ "$EXP_JFR" = 1 ]; then
+  docker exec "$API_CONTAINER" jcmd 1 JFR.start name=exp02 settings=profile path-to-gc-roots=true filename=/tmp/exp02.jfr >>"$RUN_DIR/run.log" 2>&1
+fi
+
 # 10. 본 부하
 START_ISO="$(iso)"; START_MS="$(now_ms)"
 log "본 부하 시작 (반납 ${N}건 at +${RETURN_AT}s, 주변 조회 ${NEARBY_RPS}rps, 위치 보고 ${REPORT_RPS}rps, ${DURATION}s)"
@@ -190,6 +245,10 @@ END_ISO="$(iso)"; END_MS="$(now_ms)"
 log "본 부하 끝"
 wait "$SAMPLER1" "$SAMPLER2" "$SAMPLER3" 2>/dev/null || true
 wait
+if [ "$EXP_JFR" = 1 ]; then
+  docker exec "$API_CONTAINER" jcmd 1 JFR.stop name=exp02 >>"$RUN_DIR/run.log" 2>&1
+  docker cp "$API_CONTAINER:/tmp/exp02.jfr" "$RUN_DIR/exp02.jfr" >/dev/null
+fi
 
 # 11. 끝난 뒤 상태: 결제·대여 상태 분포, 관계 이름표(pg_locks.relation → 이름)
 sleep 5
@@ -213,6 +272,8 @@ cat >"$RUN_DIR/meta.json" <<JSON
   "variant": "$VARIANT",
   "openInView": $OSIV,
   "circuitBreaker": "$CB",
+  "memory": { "alloc": $([ "$EXP_ALLOC" = 1 ] && echo '"512k-live"' || echo null), "glowroot": $([ "$EXP_GLOWROOT" = 1 ] && echo '"0.14.8"' || echo null),
+              "histogramAt": "$EXP_HISTO", "heapDumpAt": "$EXP_HEAPDUMP_AT", "jfr": $([ "$EXP_JFR" = 1 ] && echo true || echo false) },
   "commit": "$(git rev-parse --short HEAD)$(git diff --quiet HEAD -- apps infra experiments || echo '-dirty')",
   "params": { "n": $N, "warmupReturns": $WARMUP_RETURNS, "extraDevices": $EXTRA_DEVICES, "pgDelayMs": $PG_DELAY_MS,
               "nearbyRps": $NEARBY_RPS, "reportRps": $REPORT_RPS, "preVus": $PRE_VUS, "maxVus": $MAX_VUS, "returnAtSec": $RETURN_AT, "durationSec": $DURATION },

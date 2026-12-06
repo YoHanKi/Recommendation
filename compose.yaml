@@ -98,9 +98,16 @@ services:
       PYROSCOPE_PROFILER_LOCK: 10ms
       PYROSCOPE_FORMAT: jfr
       PYROSCOPE_UPLOAD_INTERVAL: 10s
-      PYROSCOPE_LABELS: variant=${EXP_VARIANT:-D},osiv=${EXP_OSIV:-false},run=${EXP_RUN_ID:-manual}
+      PYROSCOPE_LABELS: variant=${EXP_VARIANT:-D},osiv=${EXP_OSIV:-false},run=${EXP_RUN_ID:-manual}${EXP_EXTRA_LABELS:-}
+      # 메모리 관측 (opt-in, 공식 EXP-02 조건에서는 비어 있다. run.sh EXP_ALLOC=1, EXP_GLOWROOT=1. DIAG-02)
+      # - 할당 프로파일: 512KB마다 한 번 표본(async-profiler alloc), live는 덤프 시점까지 살아 있는 표본만 남긴다
+      PYROSCOPE_PROFILER_ALLOC: ${EXP_PYROSCOPE_ALLOC:-}
+      PYROSCOPE_ALLOC_LIVE: ${EXP_PYROSCOPE_ALLOC_LIVE:-false}
+      # - 그 밖의 JVM 옵션 (예: Glowroot -javaagent). java 실행기가 명령줄 앞에 붙인다
+      JDK_JAVA_OPTIONS: ${EXP_JDK_JAVA_OPTIONS:-}
     ports:
       - "8081:8080"
+      - "4000:4000" # Glowroot UI (EXP_GLOWROOT=1일 때만 열린다)
 
   # 부하 생성 (k6). 스크립트와 결과는 experiments/ 아래
   k6:

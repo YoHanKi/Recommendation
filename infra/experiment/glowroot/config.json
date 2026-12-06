@@ -1,0 +1,22 @@
+{
+  "plugins": [
+    {
+      "id": "jdbc",
+      "properties": {
+        "captureBindParametersIncludes": []
+      }
+    },
+    {
+      "id": "jakartaservlet",
+      "properties": {
+        "captureRequestParameters": []
+      }
+    },
+    {
+      "id": "servlet",
+      "properties": {
+        "captureRequestParameters": []
+      }
+    }
+  ]
+}

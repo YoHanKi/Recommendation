@@ -1,3 +1,4 @@
-# 빌드 컨텍스트(저장소 루트)에서 실험 jar만 보낸다
+# 빌드 컨텍스트(저장소 루트)에서 실험 jar와 Glowroot 설정만 보낸다
 *
 !apps/api/build/experiment/whik-api-experiment.jar
+!infra/experiment/glowroot/*.json

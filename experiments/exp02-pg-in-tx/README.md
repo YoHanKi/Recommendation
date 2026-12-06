@@ -35,7 +35,7 @@ flowchart LR
 
 | 구성 요소 | 위치 |
 |---|---|
-| 실험 앱 이미지 | `infra/experiment/Dockerfile` (eclipse-temurin 25 JDK + Pyroscope 자바 에이전트 2.9.2) |
+| 실험 앱 이미지 | `infra/experiment/Dockerfile` (eclipse-temurin 25 JDK + Pyroscope 자바 에이전트 2.9.2 + Glowroot 0.14.8(붙이는 것은 opt-in)) |
 | 가짜 PG 매핑 | `infra/experiment/wiremock/mappings/` (빌링키 발급, 빌링 승인, 취소, 주문 조회) |
 | compose 서비스 | 루트 `compose.yaml`의 `wiremock-pg`, `api-exp`, `k6` (profile `experiment`, `bootRun`에서는 뜨지 않는다) |
 | 대시보드 | `infra/observability/grafana/dashboards/exp02-connection-pool.json` → Grafana `EXP-02 커넥션 풀 고갈` (uid `exp02-pool`) |
@@ -74,6 +74,20 @@ STOP_AFTER=1 SKIP_BUILD=1 experiments/exp02-pg-in-tx/run.sh D        # 끝나고
 | `PRE_VUS`, `MAX_VUS` | 1000, 1500 | k6 시나리오별 미리 만들 VU, 상한. 응답이 막히면 VU가 모자라 `dropped_iterations`가 생긴다 (아래 주의) |
 | `CB` | on | `off`면 toss-payments 서킷 창을 1000건으로 늘려 사실상 열리지 않게 한다 |
 | `SKIP_BUILD`, `STOP_AFTER` | 0, 0 | 빌드 건너뛰기, 끝나고 실험 컨테이너 내리기 |
+
+### 메모리 관측 스위치 (opt-in, [DIAG-02](../../docs/diagnosis/DIAG-02-heap-during-pool-exhaustion.md))
+
+기본은 모두 꺼져 있고, 꺼져 있으면 compose에 빈 값이 들어가 공식 EXP-02 조건과 같다. 켜면 실행 이름 끝에 `-alloc`, `-glowroot`, `-histo`, `-dump`, `-jfr`가 붙고 `meta.json`의 `memory`에 남는다. **켠 실행은 공식 수치에 섞지 않는다** (Full GC·에이전트가 지연을 바꾼다, DIAG-02 7장).
+
+| 이름 | 하는 일 |
+|---|---|
+| `EXP_ALLOC=1` | Pyroscope 할당 프로파일 (`PYROSCOPE_PROFILER_ALLOC=512k`, `PYROSCOPE_ALLOC_LIVE=true`), 프로파일 라벨 `alloc=512k-live`. Grafana에서 `memory:alloc_in_new_tlab_bytes`, `memory:alloc_in_new_tlab_objects`, `memory:live` 종류가 생긴다 |
+| `EXP_GLOWROOT=1` | Glowroot 0.14.8 에이전트 (`JDK_JAVA_OPTIONS=-javaagent:/opt/glowroot/glowroot.jar`), UI http://localhost:4000. 설정 `infra/experiment/glowroot/`(UI 0.0.0.0 바인드, JDBC 바인드 값·요청 파라미터 수집 끔). 쿼리 문자열과 외부 호출 URL은 여전히 기록된다 |
+| `EXP_HISTO=-5,5,20,40,90` | 반납 기준 초마다 `jcmd 1 GC.class_histogram` → `histo-return±Ns.txt` (매번 Full GC) |
+| `EXP_HEAPDUMP_AT=20` | 반납 기준 초에 `jcmd 1 GC.heap_dump` → `heap-return+Ns.hprof` (git 제외, 개인정보가 담길 수 있다) |
+| `EXP_JFR=1` | 본 부하 동안 `JFR.start settings=profile path-to-gc-roots=true` → `exp02.jfr` |
+
+분석·캡처 스크립트: `histo-diff.mjs`(히스토그램 시계열 표), `mat.sh`(MAT 1.17.0 headless, `build/tools/mat`에 내려받아 SHA-512 확인), `pyro-alloc.mjs`(Pyroscope 구간별 할당·live 요약), `memory-metrics.mjs`(Prometheus 힙·승격·GC 구간별), `capture-glowroot.sh`(반납 -25·+15·+90초에 Glowroot 화면), `shots-memory.json`(Pyroscope), `shots-glowroot.json`, `shots-mat.json`(MAT HTML 리포트, `--var M=file:///<run>/mat-Leak_Suspects`). 텍스트 근거는 `results/memory/`.
 
 ### 결과 (`runs/<시각>-<조건>/`, git 제외)
 

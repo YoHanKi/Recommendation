@@ -32,6 +32,7 @@
 //     { "name": "...", "logs": { "expr": "{service_name=\"whik-api\"} |= \"error\"" } },             // Loki 로그 (Explore)
 //     { "name": "...", "metrics": { "expr": "hikaricp_connections_pending" } },                      // Prometheus 질의 (Explore)
 //     { "name": "...", "url": "/explore?...", "waitFor": "css 선택자", "clip": "css 선택자" }, // 그 밖의 화면
+//     { "name": "...", "url": "http://localhost:4000/#/jvm/heap-histogram" },                        // Grafana 밖 화면 (http·https·file로 시작하면 그대로)
 //     { "name": "...", ..., "steps": [{ "click": "선택자" }, { "fill": ["선택자", "글자"] }, { "press": "Enter" }, { "wait": 1000 }] } // 찍기 전 조작
 //   ]
 // }
@@ -203,7 +204,8 @@ for (const raw of config.shots) {
     console.log(`${raw.name}: 건너뜀 (${e.message})`);
     continue;
   }
-  const url = grafana + shotUrl(shot, shot.theme);
+  const target = shotUrl(shot, shot.theme);
+  const url = /^(https?|file):/.test(target) ? target : grafana + target;
   const file = path.join(outDir, `${shot.name}.png`);
   console.log(`${shot.name}\n  ${url}`);
   if (dryRun) continue;
