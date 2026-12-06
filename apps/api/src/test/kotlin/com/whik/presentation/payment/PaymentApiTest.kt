@@ -204,6 +204,81 @@ class PaymentApiTest : ApiTestSupport() {
         assertThat(row["balance_amount"]).isEqualTo(2650L)
     }
 
+    // ---------- 승인 후 실패: 정방향 복구 ----------
+
+    @Test
+    fun `승인됐는데 결과 반영이 실패하면 망취소하지 않고 IN_PROGRESS로 남겼다가, 대사가 조회로 승인을 확정한다`() {
+        stubApprove(approved())
+        val memberId = readyMember()
+        // 결과 반영(트랜잭션 3)의 DB 장애를 흉내 낸다: 결제를 APPROVED로 바꾸는 UPDATE를 실패시킨다
+        jdbc.execute(
+            """create function fail_payment_approval() returns trigger as $$
+               begin raise exception 'simulated failure while recording approval'; end $$ language plpgsql""",
+        )
+        jdbc.execute(
+            """create trigger fail_payment_approval before update on payments
+               for each row when (new.status = 'APPROVED') execute function fail_payment_approval()""",
+        )
+        val rentalId =
+            try {
+                rideAndReturn(memberId).also { rentalId ->
+                    await atMost Duration.ofSeconds(10) untilAsserted {
+                        wireMock.verify(1, postRequestedFor(approvePath))
+                        assertThat(taskExecutor.activeCount).isZero()
+                    }
+                    assertThat(paymentStatus(rentalId)).isEqualTo("IN_PROGRESS")
+                }
+            } finally {
+                jdbc.execute("drop trigger if exists fail_payment_approval on payments")
+                jdbc.execute("drop function if exists fail_payment_approval()")
+            }
+        wireMock.verify(0, postRequestedFor(anyCancelPath))
+        assertThat(jdbc.queryForList("select status from pg_transactions", String::class.java)).containsExactly("REQUESTED")
+        assertThat(rentalStatus(rentalId)).isEqualTo("ENDED")
+
+        stubInquiry(rentalId, amount = 2650)
+        assertThat(reconcileService.reconcileUnknown()).`as`("멈춘 지 2분이 지나기 전에는 대사하지 않는다").isZero()
+        clock.advance(Duration.ofMinutes(3))
+        assertThat(reconcileService.reconcileUnknown()).isEqualTo(1)
+
+        assertThat(paymentStatus(rentalId)).isEqualTo("APPROVED")
+        assertThat(rentalStatus(rentalId)).isEqualTo("PAID")
+        assertThat(jdbc.queryForList("select status from pg_transactions", String::class.java)).containsExactly("SUCCEEDED")
+        wireMock.verify(1, postRequestedFor(approvePath))
+        wireMock.verify(0, postRequestedFor(anyCancelPath))
+    }
+
+    @Test
+    fun `대사 조회 결과 승인 금액이 요청과 다르면 망취소한다`() {
+        stubApprove(approved().withFixedDelay(2000)) // 테스트 read-timeout 1초
+        val rentalId = rideAndReturn(readyMember())
+        awaitPayment(rentalId, "UNKNOWN")
+        stubInquiry(rentalId, amount = 9999)
+        stubCancel(okJson("""{"paymentKey":"pk_1","orderId":"o","status":"CANCELED","totalAmount":9999,"balanceAmount":0,"cancels":[{"cancelAmount":9999}]}"""))
+
+        assertThat(reconcileService.reconcileUnknown()).isEqualTo(1)
+
+        val row = jdbc.queryForMap("select status, failure_code from payments where rental_id = ?", rentalId)
+        assertThat(row["status"]).isEqualTo("FAILED")
+        assertThat(row["failure_code"]).isEqualTo("AMOUNT_MISMATCH_CANCELED")
+        assertThat(rentalStatus(rentalId)).isEqualTo("PAYMENT_FAILED")
+        wireMock.verify(1, postRequestedFor(urlPathEqualTo("/v1/payments/pk_1/cancel")).withRequestBody(equalToJson("""{"cancelReason":"승인 금액 불일치 망취소"}""")))
+        assertThat(jdbc.queryForObject("select status from pg_transactions where type = 'NET_CANCEL'", String::class.java)).isEqualTo("SUCCEEDED")
+    }
+
+    private fun stubInquiry(
+        rentalId: Long,
+        amount: Long,
+    ) {
+        val orderId = jdbc.queryForObject("select order_id from payments where rental_id = ?", String::class.java, rentalId)
+        wireMock.stubFor(
+            get(urlPathEqualTo("/v1/payments/orders/$orderId"))
+                .willReturn(okJson("""{"paymentKey":"pk_1","orderId":"$orderId","status":"DONE","totalAmount":$amount,"balanceAmount":$amount}""")),
+        )
+    }
+
+    private val anyCancelPath = urlPathMatching("/v1/payments/[^/]+/cancel")
+
     /** 12:00 KST에 빌려 10분 30초 타고 반납: 1,000 + 11분 × 150 = 2,650원 */
     private fun rideAndReturn(memberId: Long): Long {
         val rentalId = rent(memberId, registerDevice())

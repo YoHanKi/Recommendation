@@ -1,5 +1,6 @@
 package com.whik.application.payment
 
+import com.whik.domain.payment.CancelAttempt
 import com.whik.domain.payment.Payment
 import com.whik.domain.payment.PaymentGatewayResolver
 import com.whik.domain.payment.PaymentRepository
@@ -18,7 +19,8 @@ import java.time.Duration
 /**
  * 결과를 모르는 승인(UNKNOWN, 멈춘 IN_PROGRESS)을 다시 보내지 않고 PG 조회로 확정한다. 다시 보내면 이중 결제가 될 수 있다.
  *
- * TODO: 조회 결과가 금액 불일치면 지금은 FAILED로만 두고 망취소하지 않는다 (로그로 수동 확인)
+ * 멈춘 IN_PROGRESS는 결과 반영 실패와 승인 중 서버 종료 둘 다다 (정방향 복구). 원래 요청의 주문 번호·키로 조회한다.
+ * 조회 결과가 금액 불일치면 승인 응답 때와 같이 망취소한다.
  * 이지페이는 어제·오늘 요청만 조회할 수 있어, 이틀 넘게 UNKNOWN이면 수동 확인이 필요하다.
  */
 @Service
@@ -27,6 +29,7 @@ class PaymentReconcileService(
     private val pgTransactionRepository: PgTransactionRepository,
     private val rentalRepository: RentalRepository,
     private val gatewayResolver: PaymentGatewayResolver,
+    private val netCancelSender: NetCancelSender,
     private val tx: TransactionRunner,
     private val clock: Clock,
 ) {
@@ -47,12 +50,15 @@ class PaymentReconcileService(
                 pgTransactionRepository.findLatest(paymentId, PgTransactionType.APPROVAL)?.let(payment::inquiryOf)
             } ?: return
         val result = gatewayResolver.resolve(inquiry.provider).inquire(inquiry.request)
-        tx.write {
-            val payment = findPayment(paymentId)
-            payment.applyInquiryResult(pgTransactionRepository.getById(inquiry.transactionId), result, clock.instant())
-            val rental = rentalRepository.findById(payment.rentalId) ?: throw WhikException(ErrorCode.RENTAL_NOT_FOUND)
-            RentalSettlement.reflect(payment, rental)
-        }
+        val netCancel: CancelAttempt? =
+            tx.write {
+                val payment = findPayment(paymentId)
+                payment.applyInquiryResult(pgTransactionRepository.getById(inquiry.transactionId), result, clock.instant())
+                val rental = rentalRepository.findById(payment.rentalId) ?: throw WhikException(ErrorCode.RENTAL_NOT_FOUND)
+                RentalSettlement.reflect(payment, rental)
+                payment.beginNetCancel(clock.instant())?.also { pgTransactionRepository.save(it.transaction) }
+            }
+        netCancel?.let { netCancelSender.send(paymentId, it) }
     }
 
     private fun findPayment(paymentId: Long): Payment = paymentRepository.findById(paymentId) ?: throw WhikException(ErrorCode.PAYMENT_NOT_FOUND)

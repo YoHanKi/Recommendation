@@ -3,7 +3,6 @@ package com.whik.application.payment
 import com.whik.domain.payment.Approval
 import com.whik.domain.payment.ApprovalAttempt
 import com.whik.domain.payment.CancelAttempt
-import com.whik.domain.payment.CancelRequest
 import com.whik.domain.payment.Payment
 import com.whik.domain.payment.PaymentGatewayResolver
 import com.whik.domain.payment.PaymentMethodRepository
@@ -20,7 +19,6 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Duration
-import java.util.UUID
 
 /**
  * 대여 요금 승인 (반납 후 결제, 미납 재결제, 누락 결제).
@@ -35,6 +33,7 @@ class PaymentService(
     private val pgTransactionRepository: PgTransactionRepository,
     private val paymentMethodRepository: PaymentMethodRepository,
     private val gatewayResolver: PaymentGatewayResolver,
+    private val netCancelSender: NetCancelSender,
     private val tx: TransactionRunner,
     private val clock: Clock,
 ) {
@@ -78,7 +77,7 @@ class PaymentService(
     private fun approve(paymentId: Long): PgResult<Approval>? {
         val attempt = tx.write { prepareApproval(paymentId) } ?: return null
         val result = gatewayResolver.resolve(attempt.provider).approve(attempt.request)
-        recordApproval(paymentId, attempt, result)?.let { netCancel(paymentId, it) }
+        recordApproval(paymentId, attempt, result)?.let { netCancelSender.send(paymentId, it) }
         return result
     }
 
@@ -90,7 +89,12 @@ class PaymentService(
         return attempt
     }
 
-    /** 결과를 반영하고, 금액 불일치면 망취소할 요청을 돌려준다. 승인됐는데 반영이 실패하면 PG 승인만 남으므로 바로 망취소한다. */
+    /**
+     * 결과를 반영하고, 금액 불일치면 망취소할 요청을 돌려준다.
+     *
+     * 반영이 실패해도 망취소하지 않는다 (정방향 복구). 결제는 IN_PROGRESS, 요청 기록은 REQUESTED로 남고,
+     * 대사 배치가 원래 요청 키로 조회해 확정한다. 대여 요금은 받아야 할 돈이라, 정상 승인을 취소하면 다시 청구해야 한다.
+     */
     private fun recordApproval(
         paymentId: Long,
         attempt: ApprovalAttempt,
@@ -104,27 +108,9 @@ class PaymentService(
                 payment.beginNetCancel(clock.instant())?.also { pgTransactionRepository.save(it.transaction) }
             }
         } catch (e: RuntimeException) {
-            if (result is PgResult.Success) emergencyCancel(attempt, result.value)
+            log.error("승인 결과 반영 실패, 대사 배치가 조회로 확정한다 paymentId={} pgTransactionId={}", paymentId, attempt.transaction.id, e)
             throw e
         }
-
-    private fun netCancel(
-        paymentId: Long,
-        attempt: CancelAttempt,
-    ) {
-        val result = gatewayResolver.resolve(attempt.provider).cancel(attempt.request)
-        tx.write { findPayment(paymentId).applyNetCancelResult(pgTransactionRepository.getById(attempt.transaction.id), result, clock.instant()) }
-        if (result !is PgResult.Success) log.error("망취소 실패, 수동 확인 필요 paymentId={} result={}", paymentId, result)
-    }
-
-    private fun emergencyCancel(
-        attempt: ApprovalAttempt,
-        approval: Approval,
-    ) {
-        val request = CancelRequest(approval.pgPaymentKey, null, "결과 반영 실패 망취소", UUID.randomUUID().toString().replace("-", ""), clock.instant())
-        val result = gatewayResolver.resolve(attempt.provider).cancel(request)
-        log.error("승인 결과를 저장하지 못해 망취소 orderId={} result={}", attempt.request.orderId, result)
-    }
 
     private fun settle(payment: Payment) {
         val rental = rentalRepository.findById(payment.rentalId) ?: throw WhikException(ErrorCode.RENTAL_NOT_FOUND)
